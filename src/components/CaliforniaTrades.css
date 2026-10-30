@@ -1,0 +1,849 @@
+.map-element {
+  width: 100%;
+  height: 100%;
+}
+
+.leaflet-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+/* Remove Leaflet default L.divIcon border & background */
+.cali-anchor-icon,
+.partner-trade-icon {
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Bottom Dock: Container holding Legend in bottom-left corner + 3 Blocks in a row */
+.bottom-dock-container {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  z-index: 1000;
+  pointer-events: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.bottom-dock-container::-webkit-scrollbar {
+  height: 4px;
+}
+
+.bottom-dock-container::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+.dark .bottom-dock-container::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Base Card Style for all 4 dock items */
+.dock-card {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 185px;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dark .dock-card {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Card Header */
+.dock-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  background: rgba(0, 0, 0, 0.02);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  user-select: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.dock-card.collapsed {
+  height: 38px !important;
+}
+
+.dock-card.collapsed .dock-card-header {
+  height: 100%;
+  padding: 0 12px;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  border-bottom: none;
+}
+
+.dock-card.collapsed .legend-title-group,
+.dock-card.collapsed .header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-card-header.clickable {
+  cursor: pointer;
+}
+
+.dock-icon {
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.header-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dock-toggle-btn {
+  background: none;
+  border: none;
+  font-size: 10px;
+  color: #64748b;
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: color 0.2s ease;
+}
+
+.dock-toggle-btn:hover {
+  color: #0f172a;
+}
+
+.dark .dock-toggle-btn:hover {
+  color: #f8fafc;
+}
+
+.dock-card-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #475569;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.title-short {
+  display: none;
+}
+
+.title-full {
+  display: inline;
+}
+
+.dark .dock-card-title {
+  color: #94a3b8;
+}
+
+.header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.count-badge {
+  background: rgba(59, 130, 246, 0.15);
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.dark .count-badge {
+  background: rgba(59, 130, 246, 0.25);
+  color: #60a5fa;
+}
+
+/* Block 0: Trade Legend Card (Positioned in bottom-left corner) */
+.legend-card {
+  width: 215px;
+}
+
+.legend-card.collapsed {
+  width: 155px;
+  height: 38px;
+}
+
+.legend-header {
+  cursor: pointer;
+}
+
+.legend-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.legend-icon {
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.legend-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dark .legend-title {
+  color: #f8fafc;
+}
+
+.legend-toggle-btn {
+  background: none;
+  border: none;
+  font-size: 10px;
+  color: #64748b;
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.legend-body {
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow: hidden;
+  flex: 1;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.solid-cali-swatch {
+  background: #ca8a04;
+  border: 1.5px solid #854d0e;
+}
+
+.legend-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.legend-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.2;
+}
+
+.dark .legend-label {
+  color: #f1f5f9;
+}
+
+.legend-sub {
+  font-size: 9.5px;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.dark .legend-sub {
+  color: #94a3b8;
+}
+
+/* Block 1: Timeline Card */
+.timeline-card {
+  width: 375px;
+}
+
+.timeline-card.collapsed {
+  width: 375px;
+}
+
+.timeline-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.timeline-prefix {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #64748b;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dark .timeline-prefix {
+  color: #94a3b8;
+}
+
+.highlight-year {
+  font-size: 19px;
+  font-weight: 800;
+  color: #f59e0b;
+  line-height: 1;
+}
+
+.action-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.reset-btn {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: all 0.2s ease;
+  line-height: 1;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+.reset-btn:hover {
+  background: #475569;
+  color: #ffffff;
+  border-color: #475569;
+}
+
+.dark .reset-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.dark .reset-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.play-btn {
+  background: #f59e0b;
+  color: #0f172a;
+  border: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+.play-btn.playing {
+  background: #ef4444;
+  color: white;
+}
+
+.screenshot-btn {
+  background: rgba(59, 130, 246, 0.1);
+  color: #2563eb;
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.2s ease;
+  line-height: 1;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+.screenshot-btn:hover:not(:disabled) {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.screenshot-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.timeline-card-body {
+  padding: 22px 14px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+}
+
+.slider-container {
+  padding: 0 4px;
+}
+
+.timeline-slider {
+  width: 100%;
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+
+.slider-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 6px;
+}
+
+/* Block 2: Trading Partners Card */
+.partners-card {
+  width: 300px;
+}
+
+.partners-card.collapsed {
+  width: 205px;
+}
+
+.partners-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px;
+}
+
+.partners-card .location-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.partners-card .location-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.02);
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.dark .partners-card .location-card {
+  background: rgba(255, 255, 255, 0.03);
+  color: #cbd5e1;
+}
+
+.partners-card .location-card:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: rgba(59, 130, 246, 0.25);
+  transform: translateY(-1px);
+}
+
+.partners-card .location-info {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.partners-card .icon {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  flex-shrink: 0;
+  margin-right: 8px;
+}
+
+.partners-card .card-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.partners-card .partner-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.partners-card .loc-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.partners-card .loc-coords {
+  margin: 1px 0 0 0;
+  font-size: 9.5px;
+  font-family: monospace;
+  color: #64748b;
+}
+
+.dark .partners-card .loc-coords {
+  color: #94a3b8;
+}
+
+.trade-badges {
+  display: flex;
+  gap: 4px;
+}
+
+.badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+
+.import-badge {
+  background: rgba(234, 88, 12, 0.15);
+  color: #ea580c;
+  border: 1px solid rgba(234, 88, 12, 0.3);
+}
+
+.export-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.both-badge {
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.18) 0%, rgba(16, 185, 129, 0.18) 100%);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.no-data-msg {
+  text-align: center;
+  font-size: 11.5px;
+  color: #64748b;
+  padding: 24px 8px;
+}
+
+/* Block 3: Connections Analytics Card */
+.analytics-card {
+  width: 260px;
+}
+
+.analytics-card.collapsed {
+  width: 215px;
+}
+
+.analytics-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+}
+
+.analytics-card .stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.analytics-card .stat-box {
+  text-align: center;
+  padding: 12px 3px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+}
+
+.dark .analytics-card .stat-box {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.05);
+}
+
+.analytics-card .stat-val {
+  font-size: 20px;
+  font-weight: 800;
+  color: #3b82f6;
+  display: block;
+}
+
+.dark .analytics-card .stat-val {
+  color: #60a5fa;
+}
+
+.analytics-card .stat-label {
+  font-size: 8.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #64748b;
+  margin-top: 4px;
+  display: block;
+}
+
+.dark .analytics-card .stat-label {
+  color: #94a3b8;
+}
+
+@media (max-width: 768px) {
+  .bottom-dock-container {
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    pointer-events: auto;
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  /* When collapsed on mobile, cards form a clean 4-tab bar along the bottom */
+  .dock-card.collapsed {
+    order: 2;
+    flex: 1 1 calc(25% - 6px);
+    min-width: 0;
+    max-width: 100%;
+    width: auto !important;
+    height: 38px !important;
+    pointer-events: auto;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  .dock-card.collapsed .dock-card-header {
+    height: 100%;
+    padding: 0 4px;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    border-bottom: none;
+  }
+
+  .dock-card.collapsed .legend-title-group,
+  .dock-card.collapsed .header-title-row,
+  .dock-card.collapsed .timeline-title-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .dock-card.collapsed .title-full {
+    display: none;
+  }
+
+  .dock-card.collapsed .title-short {
+    display: inline;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+
+  .dock-card.collapsed .dock-icon,
+  .dock-card.collapsed .legend-icon {
+    font-size: 12px;
+  }
+
+  .dock-card.collapsed .count-badge {
+    padding: 1px 4px;
+    font-size: 9px;
+  }
+
+  /* In collapsed timeline card on mobile, hide Play/JPEG and 'YEAR:' prefix, just show '⏱️ 1769' */
+  .dock-card.collapsed.timeline-card .timeline-prefix,
+  .dock-card.collapsed.timeline-card .header-right-actions {
+    display: none;
+  }
+
+  .dock-card.collapsed.timeline-card .highlight-year {
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+
+  /* Hide toggle arrows on collapsed cards on mobile to save space */
+  .dock-card.collapsed .dock-toggle-btn,
+  .dock-card.collapsed .legend-toggle-btn {
+    display: none;
+  }
+
+  /* THE EXPANDED CARD on mobile spans the full width and appears above the collapsed tabs */
+  .dock-card:not(.collapsed) {
+    order: 1;
+    flex: 0 0 100%;
+    width: 100% !important;
+    max-width: 100% !important;
+    pointer-events: auto;
+    border-radius: 14px;
+    margin-bottom: 2px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  }
+
+  .dock-card:not(.collapsed) .title-full {
+    display: inline;
+  }
+
+  .dock-card:not(.collapsed) .title-short {
+    display: none;
+  }
+
+  .dock-card:not(.collapsed) .dock-toggle-btn,
+  .dock-card:not(.collapsed) .legend-toggle-btn {
+    display: inline-flex;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+
+  /* Expanded Timeline Card on mobile */
+  .timeline-card:not(.collapsed) {
+    height: 165px;
+  }
+
+  .timeline-card:not(.collapsed) .timeline-header {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .timeline-card:not(.collapsed) .timeline-prefix {
+    display: none;
+  }
+
+  .timeline-card:not(.collapsed) .action-btn-group {
+    gap: 4px;
+  }
+
+  .timeline-card:not(.collapsed) .reset-btn,
+  .timeline-card:not(.collapsed) .play-btn,
+  .timeline-card:not(.collapsed) .screenshot-btn {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .timeline-card:not(.collapsed) .timeline-card-body {
+    padding: 14px 12px 10px 12px;
+  }
+
+  /* Expanded Legend Card on mobile (2-column grid layout for compactness) */
+  .legend-card:not(.collapsed) {
+    height: auto;
+    max-height: 210px;
+  }
+
+  .legend-card:not(.collapsed) .legend-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  /* Expanded Trading Partners Card on mobile */
+  .partners-card:not(.collapsed) {
+    height: 220px;
+  }
+
+  .partners-card:not(.collapsed) .partners-scroll-body {
+    padding: 6px 10px;
+  }
+
+  /* Expanded Connections Analytics Card on mobile */
+  .analytics-card:not(.collapsed) {
+    height: 135px;
+  }
+
+  .analytics-card:not(.collapsed) .stat-val {
+    font-size: 18px;
+  }
+
+  .analytics-card:not(.collapsed) .stat-label {
+    font-size: 8px;
+  }
+}
+
+/* Completely hide the default Leaflet.BigImage on-map export button */
+#print-container,
+.leaflet-control #print-container,
+.leaflet-control-container #print-container,
+.leaflet-top.leaflet-right #print-container {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
