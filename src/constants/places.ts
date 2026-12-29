@@ -150,7 +150,8 @@ export const PLACES: Record<string, string[]> = {
   'tahiti': ['Fr. Polynesia'],
   'tahiti (french oceania)': ['Fr. Polynesia'],
   'trust territory of the pacific islands': ['Marshall Is.', 'Micronesia', 'N. Mariana Is.', 'Palau'],
-  'united states - samoa': ['Samoa']
+  'united states - samoa': ['Samoa'],
+  'united states territory - u.s. virgin islands': ['U.S. Virgin Is.']
 };
 
 /** Names that cover no particular area, or an area the map does not have. The partner list says so. */
