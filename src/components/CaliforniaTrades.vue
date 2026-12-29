@@ -78,12 +78,12 @@ const bigImageControlInstance = shallowRef<CustomBigImageControl | null>(null);
 
 /** Loads the active dataset. The year stays the same when the reader changes tabs, and starts at the latest one. */
 const loadDataset = async (dataset: Dataset) => {
-  const year = activeYear.value;
   isLoading.value = true;
   loadError.value = '';
   try {
     const data = await loadTrades(dataset.source);
     if (dataset !== props.active) return;
+    const year = activeYear.value;
     allTradesData.value = data;
     const sameYear = history.value.findIndex(entry => entry.year === year);
     selectedYearIndex.value = sameYear >= 0 ? sameYear : history.value.length - 1;
