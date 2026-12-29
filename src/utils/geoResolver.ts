@@ -2,13 +2,8 @@
  * Geopolitical Entity Resolution and Fuzzy Matching Engine
  */
 
-import {
-  geoCoordinates,
-  US_STATE_CODES,
-  US_STATE_ALIASES,
-  US_STATE_COORDINATES,
-  tradePartnerToGeoJson
-} from '../constants/geoData';
+import { US_STATE_CODES, US_STATE_ALIASES } from '../constants/geoData';
+import { NOT_ON_MAP, PLACES } from '../constants/places';
 import type { GeoFeatureResolution } from '../types/trades';
 
 /**
@@ -112,47 +107,44 @@ export const matchToStateName = (
 };
 
 /**
- * Resolves a trade partner name to its corresponding GeoJSON feature (country or US state).
+ * Finds the areas to draw for a trade partner: usually one country or US state, and several for
+ * a former state such as Yugoslavia. Returns an empty list for a partner that has no area on the map.
  */
-export const resolveGeoJsonFeature = (
+export const resolveAreas = (
   partnerName: string,
   worldGeoJson: any,
   usStatesGeoJson: any,
-  cache: Map<string, GeoFeatureResolution | null>
+  cache: Map<string, GeoFeatureResolution[]>
+): GeoFeatureResolution[] => {
+  if (!partnerName || !worldGeoJson || !usStatesGeoJson) return [];
+
+  const cached = cache.get(partnerName);
+  if (cached) return cached;
+
+  const key = partnerName.trim().toLowerCase().replace(/[`\u2018\u2019]/g, "'").replace(/\s+/g, ' ');
+  let areas: GeoFeatureResolution[] = [];
+  if (PLACES[key]) {
+    areas = PLACES[key]
+      .map(name => worldGeoJson.features.find((f: any) => f.properties.NAME === name))
+      .filter(Boolean)
+      .map(feature => ({ type: 'country' as const, feature }));
+  } else if (!NOT_ON_MAP.has(key)) {
+    const area = matchByName(partnerName, worldGeoJson, usStatesGeoJson);
+    if (area) areas = [area];
+  }
+  cache.set(partnerName, areas);
+  return areas;
+};
+
+/**
+ * Matches a name that is not in the tables, allowing for US prefixes and small misspellings of US states.
+ */
+const matchByName = (
+  partnerName: string,
+  worldGeoJson: any,
+  usStatesGeoJson: any
 ): GeoFeatureResolution | null => {
-  if (!partnerName) return null;
-  if (!worldGeoJson || !usStatesGeoJson) return null;
-
-  if (cache.has(partnerName)) {
-    return cache.get(partnerName) || null;
-  }
-
   const cleanName = partnerName.trim();
-  const lowerName = cleanName.toLowerCase().replace(/\s+/g, ' ');
-
-  // Direct manual overrides for international territories/colonies
-  const manual = tradePartnerToGeoJson[lowerName];
-  if (manual) {
-    if (manual.type === 'state') {
-      const feat = usStatesGeoJson.features.find((f: any) => f.properties.name.toLowerCase() === manual.name.toLowerCase());
-      if (feat) {
-        const res: GeoFeatureResolution = { type: 'state', feature: feat };
-        cache.set(partnerName, res);
-        return res;
-      }
-    } else {
-      const feat = worldGeoJson.features.find((f: any) =>
-        (f.properties.NAME || '').toLowerCase() === manual.name.toLowerCase() ||
-        (f.properties.NAME_LONG || '').toLowerCase() === manual.name.toLowerCase() ||
-        (f.properties.ADMIN || '').toLowerCase() === manual.name.toLowerCase()
-      );
-      if (feat) {
-        const res: GeoFeatureResolution = { type: 'country', feature: feat };
-        cache.set(partnerName, res);
-        return res;
-      }
-    }
-  }
 
   // Normalize dashes, spaces, and punctuation
   const normalized = cleanName
@@ -165,36 +157,21 @@ export const resolveGeoJsonFeature = (
   if (lower.includes('american samoa')) {
     const feat = worldGeoJson.features.find((f: any) => f.properties.NAME === 'American Samoa');
     if (feat) {
-      const res: GeoFeatureResolution = { type: 'country', feature: feat };
-      cache.set(partnerName, res);
-      return res;
+      return { type: 'country', feature: feat };
     }
   }
   if (lower.includes('guam')) {
     const feat = worldGeoJson.features.find((f: any) => f.properties.NAME === 'Guam');
     if (feat) {
-      const res: GeoFeatureResolution = { type: 'country', feature: feat };
-      cache.set(partnerName, res);
-      return res;
+      return { type: 'country', feature: feat };
     }
   }
   if (lower.includes('northern mariana') || lower.includes('mariana islands')) {
-    const feat = worldGeoJson.features.find((f: any) => f.properties.NAME === 'Northern Mariana Islands');
+    const feat = worldGeoJson.features.find((f: any) => f.properties.NAME === 'N. Mariana Is.');
     if (feat) {
-      const res: GeoFeatureResolution = { type: 'country', feature: feat };
-      cache.set(partnerName, res);
-      return res;
+      return { type: 'country', feature: feat };
     }
   }
-  if (lower === 'united states - samoa') {
-    const feat = worldGeoJson.features.find((f: any) => f.properties.NAME === 'Samoa');
-    if (feat) {
-      const res: GeoFeatureResolution = { type: 'country', feature: feat };
-      cache.set(partnerName, res);
-      return res;
-    }
-  }
-
   // Regex patterns to detect US prefixes, suffixes, typos, and formatting variants
   const usPrefixRegex = /^(?:the\s+)?(?:united\s+states?(?:\s+of\s+america)?|united\s+staes|untied\s+states|unites\s+states|u\.?\s*s\.?\s*a?\.?)(?:\s+territory|\s+state|\s+colony)?\s*[-:,/_\s]\s*/i;
   const usSuffixRegex = /\s*[-:,/_\s]\s*(?:(?:the\s+)?(?:united\s+states?(?:\s+of\s+america)?|united\s+staes|untied\s+states|u\.?\s*s\.?\s*a?\.?))$/i;
@@ -237,9 +214,7 @@ export const resolveGeoJsonFeature = (
   if (stateMatch) {
     const feature = usStatesGeoJson.features.find((f: any) => f.properties.name === stateMatch);
     if (feature) {
-      const res: GeoFeatureResolution = { type: 'state', feature };
-      cache.set(partnerName, res);
-      return res;
+      return { type: 'state', feature };
     }
   }
 
@@ -247,9 +222,7 @@ export const resolveGeoJsonFeature = (
   if (/^(?:the\s+)?(?:united\s+states?(?:\s+of\s+america)?|united\s+staes|untied\s+states|u\.?\s*s\.?\s*a?\.?)$/i.test(normalized)) {
     const usFeature = worldGeoJson.features.find((f: any) => f.properties.NAME === 'United States of America');
     if (usFeature) {
-      const res: GeoFeatureResolution = { type: 'country', feature: usFeature };
-      cache.set(partnerName, res);
-      return res;
+      return { type: 'country', feature: usFeature };
     }
   }
 
@@ -271,43 +244,20 @@ export const resolveGeoJsonFeature = (
     return name === query || longName === query || admin === query;
   });
 
-  // Pass 2: substring matches
+  // Pass 2: one name contains the other as whole words, so 'French Somaliland' does not match 'Mali'
   if (!feature) {
+    const contains = (text: string, part: string) => part !== '' && ` ${text} `.includes(` ${part} `);
+    const words = (text: string) => (text || '').toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
+    const wanted = words(query);
     feature = worldGeoJson.features.find((f: any) => {
-      const name = (f.properties.NAME || '').toLowerCase();
-      const longName = (f.properties.NAME_LONG || '').toLowerCase();
-      return query.includes(name) ||
-             query.includes(longName) ||
-             name.includes(query) ||
-             longName.includes(query);
+      const names = [words(f.properties.NAME), words(f.properties.NAME_LONG)];
+      return names.some(name => contains(wanted, name) || contains(name, wanted));
     });
   }
 
   if (feature) {
-    const res: GeoFeatureResolution = { type: 'country', feature };
-    cache.set(partnerName, res);
-    return res;
+    return { type: 'country', feature };
   }
 
-  cache.set(partnerName, null);
-  return null;
-};
-
-/**
- * Returns latitude and longitude coordinates for a trade partner
- */
-export const getPartnerCoordinates = (
-  partnerName: string,
-  geoResolution: GeoFeatureResolution | null
-): [number, number] | null => {
-  if (geoCoordinates[partnerName]) {
-    return geoCoordinates[partnerName];
-  }
-  if (geoResolution && geoResolution.type === 'state') {
-    const stateName = geoResolution.feature?.properties?.name;
-    if (stateName && US_STATE_COORDINATES[stateName]) {
-      return US_STATE_COORDINATES[stateName];
-    }
-  }
   return null;
 };

@@ -3,17 +3,35 @@
  */
 
 import * as XLSX from 'xlsx';
-import { SheetColumnData, type TradesData } from '../types/trades';
+import { SheetColumnData, type DataSource, type TradesData } from '../types/trades';
 
 // In-memory cache for processed GeoJSON databases to avoid re-fetching & re-processing across tab switches
 let cachedGeoData: { countriesJson: any; statesJson: any } | null = null;
 
+const loadedTrades = new Map<string, Promise<TradesData>>();
+
 /**
- * Downloads and parses XLSX workbooks from the given Google Sheets URL or local asset path.
+ * Loads a dataset from its Google Sheet, or from the saved copy if the sheet cannot be reached.
+ * A dataset is loaded once, so changing tabs does not download it again.
  */
-export async function parseSheetColumns(
-  assetPath: string = 'https://raw.githubusercontent.com/Complexity-Group/visualisation-map/main/public/data/data.xlsx'
-): Promise<TradesData> {
+export function loadTrades(source: DataSource): Promise<TradesData> {
+  let trades = loadedTrades.get(source.sheetId);
+  if (!trades) {
+    trades = parseSheetColumns(`https://docs.google.com/spreadsheets/d/${source.sheetId}/export?format=xlsx`)
+      .catch(async (err) => {
+        console.warn('Google Sheet not available, using the saved copy:', err);
+        return { ...(await parseSheetColumns(source.savedCopy)), isSavedCopy: true };
+      });
+    trades.catch(() => loadedTrades.delete(source.sheetId));
+    loadedTrades.set(source.sheetId, trades);
+  }
+  return trades;
+}
+
+/**
+ * Downloads and parses an XLSX workbook with the sheets "Imports" and "Exports".
+ */
+async function parseSheetColumns(assetPath: string): Promise<TradesData> {
   const response = await fetch(assetPath);
   if (!response.ok) {
     throw new Error(`HTTP error fetching ${assetPath}: ${response.status} ${response.statusText}`);
@@ -67,15 +85,16 @@ export async function parseSheetColumns(
     return result;
   };
 
-  return {
-    imports: parseSheet('Imports'),
-    exports: parseSheet('Exports')
-  };
+  const trades = { imports: parseSheet('Imports'), exports: parseSheet('Exports'), isSavedCopy: false };
+  if (trades.imports.length === 0 && trades.exports.length === 0) {
+    throw new Error(`No years found in ${assetPath}`);
+  }
+  return trades;
 }
 
 /**
  * Loads and processes World Countries and US States GeoJSON data.
- * Applies historical and cartographic corrections (Crimea, French overseas departments, Gibraltar, Antarctica exclusion).
+ * Applies historical and cartographic corrections (Crimea, overseas areas, Gibraltar, Antarctica exclusion).
  * Results are cached in-memory so subsequent tab switches are instantaneous.
  */
 export async function loadAndProcessGeoData(): Promise<{ countriesJson: any; statesJson: any }> {
@@ -84,8 +103,8 @@ export async function loadAndProcessGeoData(): Promise<{ countriesJson: any; sta
   }
 
   const [countriesJson, statesJson] = await Promise.all([
-    fetch('https://raw.githubusercontent.com/Complexity-Group/visualisation-map/main/public/data/countries.geojson').then(res => res.json()),
-    fetch('https://raw.githubusercontent.com/Complexity-Group/visualisation-map/main/public/data/us-states.geojson').then(res => res.json())
+    fetch('data/countries.geojson').then(res => res.json()),
+    fetch('data/us-states.geojson').then(res => res.json())
   ]);
 
   // Geopolitical correction: move Crimea polygon from Russia (RUS) to Ukraine (UKR)
@@ -124,42 +143,29 @@ export async function loadAndProcessGeoData(): Promise<{ countriesJson: any; sta
     }
   }
 
-  // Extract French Overseas Territories as standalone GeoJSON features
-  const fra = countriesJson.features.find((f: any) => f.properties.ISO_A3 === 'FRA');
-  if (fra && fra.geometry.type === 'MultiPolygon') {
-    const extractPolygons = (parentFeature: any, polyIndices: number[], newName: string) => {
-      const newCoords: any[] = [];
-      const sortedIndices = [...polyIndices].sort((a, b) => b - a);
-      sortedIndices.forEach(idx => {
-        if (idx < parentFeature.geometry.coordinates.length) {
-          newCoords.unshift(parentFeature.geometry.coordinates[idx]);
-          parentFeature.geometry.coordinates.splice(idx, 1);
-        }
-      });
+  // Places that trade records list on their own but that the file keeps inside a country.
+  // The file has no ISO code for France and Norway, so countries are found by name.
+  const separate = (country: string, name: string, polygons: number[], keepInCountry = false) => {
+    const parent = countriesJson.features.find((f: any) => f.properties.NAME === country);
+    if (!parent || parent.geometry.type !== 'MultiPolygon') return;
+    countriesJson.features.push({
+      type: 'Feature' as const,
+      properties: { ...parent.properties, NAME: name, NAME_LONG: name, ADMIN: name },
+      geometry: { type: 'MultiPolygon' as const, coordinates: polygons.map(i => parent.geometry.coordinates[i]) }
+    });
+    if (!keepInCountry) {
+      parent.geometry.coordinates = parent.geometry.coordinates.filter((_: any, i: number) => !polygons.includes(i));
+    }
+  };
 
-      return {
-        type: 'Feature' as const,
-        properties: {
-          ...parentFeature.properties,
-          NAME: newName,
-          NAME_LONG: newName,
-          ADMIN: newName,
-          ISO_A3: newName.substring(0, 3).toUpperCase()
-        },
-        geometry: {
-          type: 'MultiPolygon' as const,
-          coordinates: newCoords
-        }
-      };
-    };
-
-    // Extract sub-polygons in descending order:
-    countriesJson.features.push(extractPolygons(fra, [5, 6, 7], 'Guadeloupe'));
-    countriesJson.features.push(extractPolygons(fra, [4], 'Martinique'));
-    countriesJson.features.push(extractPolygons(fra, [3], 'Mayotte'));
-    countriesJson.features.push(extractPolygons(fra, [2], 'Reunion'));
-    countriesJson.features.push(extractPolygons(fra, [1], 'French Guiana'));
-  }
+  // Polygon numbers refer to countries.geojson. Within a country, take the highest numbers first.
+  separate('France', 'Guadeloupe', [5, 6, 7]);
+  separate('France', 'Martinique', [4]);
+  separate('France', 'Mayotte', [3]);
+  separate('France', 'Reunion', [2]);
+  separate('France', 'French Guiana', [1]);
+  separate('Norway', 'Svalbard and Jan Mayen', [22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
+  separate('Spain', 'Canary Islands', [1, 2, 3, 4, 5, 6, 7], true);
 
   // Add custom standalone feature for Gibraltar south of Spain
   countriesJson.features.push({

@@ -15,6 +15,8 @@ export default defineConfig({
     inject: 'body',
   },
   output: {
+    // Relative addresses, so the page works in any folder or repository
+    assetPrefix: './',
     // Forces the bundler to emit scripts inline within <script> tags
     inlineScripts: true,
     // Forces the bundler to emit styles inline within <style> tags
