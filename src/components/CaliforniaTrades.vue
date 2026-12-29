@@ -3,7 +3,7 @@
  * CaliforniaTrades.vue - The map, its timeline, and its list of trade partners.
  */
 
-import { ref, onMounted, shallowRef, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, onMounted, shallowRef, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import {
   map,
   tileLayer,
@@ -14,9 +14,12 @@ import {
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.BigImage/dist/Leaflet.BigImage.min.css';
 
-import type { Dataset, TradesData, TradePartner, GeoFeatureResolution } from '../types/trades';
+import type { Dataset, TradesData, GeoFeatureResolution } from '../types/trades';
+import { CALIFORNIA, COLORS, ROLE_NAMES, type Role } from '../constants/tradeStyles';
+import { momentIn } from '../constants/moments';
 import { osmTiles, worldBounds } from '../constants/geoData';
 import { resolveAreas } from '../utils/geoResolver';
+import { buildHistory, placeHistory } from '../utils/tradeHistory';
 import { loadTrades, loadAndProcessGeoData } from '../services/dataService';
 import { CustomBigImageControl, revokeActiveBlobUrl } from '../utils/CustomBigImageControl';
 
@@ -43,40 +46,31 @@ const getAreas = (partnerName: string): GeoFeatureResolution[] =>
 
 const mapContainer = ref<HTMLDivElement | null>(null);
 const mapObject = shallowRef<LeafletMap | null>(null);
-const mapLayers = shallowRef<Array<{ area: any; layer: any }>>([]);
 
 const allTradesData = shallowRef<TradesData | null>(null);
 const isLoading = ref(true);
 const loadError = ref('');
 
-const availableYears = computed(() => {
-  if (!allTradesData.value) return [];
-  const { imports, exports } = allTradesData.value;
-  return Array.from(new Set([...imports, ...exports].map(d => d.year!))).sort((a, b) => a - b);
-});
+/** Every year of the active dataset, worked out once when the data or the borders arrive. */
+const history = computed(() =>
+  allTradesData.value
+    ? buildHistory(allTradesData.value, getAreas, Boolean(worldGeoJson.value && usStatesGeoJson.value))
+    : []
+);
 
 const selectedYearIndex = ref(0);
 const isPlaying = ref(false);
 let playInterval: ReturnType<typeof setInterval> | null = null;
 
-const activeYear = computed(() => availableYears.value[selectedYearIndex.value] ?? null);
+const current = computed(() => history.value[selectedYearIndex.value] ?? null);
+const activeYear = computed(() => current.value?.year ?? null);
 
-const partnersIn = (columns: TradesData['imports'] | undefined) =>
-  new Set(columns?.find(c => c.year === activeYear.value)?.countries || []);
-const activeImports = computed(() => partnersIn(allTradesData.value?.imports));
-const activeExports = computed(() => partnersIn(allTradesData.value?.exports));
-
-const combinedPartners = computed<TradePartner[]>(() => {
-  const bordersLoaded = Boolean(worldGeoJson.value && usStatesGeoJson.value);
-  return Array.from(new Set([...activeImports.value, ...activeExports.value]))
-    .map(name => ({
-      name,
-      isImport: activeImports.value.has(name),
-      isExport: activeExports.value.has(name),
-      isOnMap: !bordersLoaded || getAreas(name).length > 0
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-});
+/** Years the change buttons and Play stop at: any change in partners, and the key moments. */
+const stops = computed(() =>
+  history.value.flatMap((entry, index) => (entry.hasChange || momentIn(entry.year)?.year === entry.year ? [index] : []))
+);
+const previousStop = computed(() => stops.value.filter(index => index < selectedYearIndex.value).pop());
+const nextStop = computed(() => stops.value.find(index => index > selectedYearIndex.value));
 
 const openPanel = ref<'partners' | 'about' | null>(null);
 const isCapturing = ref(false);
@@ -91,8 +85,8 @@ const loadDataset = async (dataset: Dataset) => {
     const data = await loadTrades(dataset.source);
     if (dataset !== props.active) return;
     allTradesData.value = data;
-    const sameYear = year === null ? -1 : availableYears.value.indexOf(year);
-    selectedYearIndex.value = sameYear >= 0 ? sameYear : availableYears.value.length - 1;
+    const sameYear = history.value.findIndex(entry => entry.year === year);
+    selectedYearIndex.value = sameYear >= 0 ? sameYear : history.value.length - 1;
   } catch (err) {
     if (dataset !== props.active) return;
     console.error('Failed to load trades data:', err);
@@ -113,7 +107,7 @@ const captureScreenshot = async () => {
     control.categoryTitle = `California's ${props.active.title}`;
     control.activeYear = activeYear.value;
     if (control._formatSelect) control._formatSelect.value = 'jpeg';
-    await control._generateAndDownloadImage(1);
+    await control._generateAndDownloadImage(2);
   } catch (err) {
     console.error('Failed to save the map image:', err);
   } finally {
@@ -129,22 +123,24 @@ const stopPlay = () => {
   }
 };
 
+/** Moves to a year where something changed, and outlines the new partners for a moment. */
+const goTo = (index: number | undefined) => {
+  if (index === undefined) return;
+  selectedYearIndex.value = index;
+  highlightNewPartners();
+};
+
 const togglePlay = () => {
   if (isPlaying.value) {
     stopPlay();
     return;
   }
-  if (selectedYearIndex.value >= availableYears.value.length - 1) {
-    selectedYearIndex.value = 0;
-  }
+  if (nextStop.value === undefined) selectedYearIndex.value = 0;
   isPlaying.value = true;
   playInterval = setInterval(() => {
-    if (selectedYearIndex.value < availableYears.value.length - 1) {
-      selectedYearIndex.value++;
-    } else {
-      stopPlay();
-    }
-  }, 1500);
+    goTo(nextStop.value);
+    if (nextStop.value === undefined) stopPlay();
+  }, 1800);
 };
 
 const selectYear = (index: number) => {
@@ -152,79 +148,129 @@ const selectYear = (index: number) => {
   selectedYearIndex.value = index;
 };
 
+const step = (index: number | undefined) => {
+  stopPlay();
+  goTo(index);
+};
+
 const openingCenter: [number, number] = [20.0, -70.0];
 
 const resetViewAndTimeline = () => {
   stopPlay();
-  selectedYearIndex.value = Math.max(availableYears.value.length - 1, 0);
+  selectedYearIndex.value = Math.max(history.value.length - 1, 0);
   mapObject.value?.closePopup();
   mapObject.value?.flyTo(openingCenter, mapObject.value.getMinZoom(), { duration: 0.8 });
 };
 
 const focusOnPartner = (partnerName: string) => {
-  const areas = getAreas(partnerName).map(area => area.feature);
-  const layers = mapLayers.value.filter(({ area }) => areas.includes(area)).map(({ layer }) => layer);
+  const layers = getAreas(partnerName).flatMap(({ feature }) => drawn.get(feature)?.layer ?? []);
   if (!mapObject.value || layers.length === 0) return;
   mapObject.value.flyToBounds(featureGroup(layers).getBounds(), { padding: [80, 80], maxZoom: 5, duration: 1.2 });
   layers[0].openPopup();
 };
 
 /** Names come from a spreadsheet, so they are added as text and never as HTML. */
-const popup = (title: string, text: string) => {
+const popup = (title: string, lines: string[]) => {
   const box = document.createElement('div');
   const heading = document.createElement('h3');
-  const line = document.createElement('p');
   heading.textContent = title;
-  line.textContent = text;
-  box.append(heading, line);
+  box.append(heading, ...lines.map(text => {
+    const line = document.createElement('p');
+    line.textContent = text;
+    return line;
+  }));
   return box;
 };
 
-const drawArea = (area: any, style: any, hover: any, content: HTMLElement) => {
-  const layer = geoJSON(area, { style: { weight: 1.5, lineJoin: 'round', ...style } })
-    .bindPopup(content, { closeButton: false, className: 'map-popup', offset: [0, -4] })
-    .on({
-      mouseover: (e: any) => e.target.setStyle(hover),
-      mouseout: (e: any) => e.target.setStyle({ weight: 1.5, ...style })
-    })
-    .addTo(mapObject.value!);
-  return { area, layer };
+const placePopup = (area: any) => {
+  const place = current.value?.places.get(area);
+  if (!place) return popup(area.properties.NAME ?? area.properties.name, []);
+  const { imports, exports } = placeHistory(history.value, area);
+  return popup(place.names.join(', '), [
+    `${ROLE_NAMES[roleOf(place)]} in ${activeYear.value}`,
+    ...(imports ? [`Years with imports: ${imports}`] : []),
+    ...(exports ? [`Years with exports: ${exports}`] : [])
+  ]);
 };
 
-const STYLES = {
-  both: { style: { color: '#059669', fillColor: 'url(#pattern-both)', fillOpacity: 1 }, hover: { color: '#047857', weight: 2.5 } },
-  imports: { style: { color: '#ea580c', fillColor: 'url(#pattern-stripes)', fillOpacity: 1 }, hover: { color: '#c2410c', weight: 2.5 } },
-  exports: { style: { color: '#059669', fillColor: 'url(#pattern-dots)', fillOpacity: 1 }, hover: { color: '#047857', weight: 2.5 } },
-  california: { style: { color: '#854d0e', fillColor: '#ca8a04', fillOpacity: 0.85 }, hover: { color: '#713f12', weight: 2.5 } }
+const roleOf = (place: { isImport: boolean; isExport: boolean }): Role =>
+  place.isImport && place.isExport ? 'both' : place.isImport ? 'imports' : 'exports';
+
+const styleOf = (role: Role | 'california') =>
+  role === 'california'
+    ? { weight: 1.5, color: CALIFORNIA.stroke, fillColor: CALIFORNIA.fill, fillOpacity: 0.85 }
+    : { weight: 1.5, color: COLORS[role], fillColor: `url(#pattern-${role})`, fillOpacity: 1 };
+
+/** Areas now on the map. Layers are kept between years, so only what changed is drawn again. */
+type Drawn = { layer: any; role: Role | 'california' };
+const drawn = new Map<any, Drawn>();
+const layerCache = new Map<any, any>();
+
+const draw = (area: any, role: Drawn['role'], content: () => HTMLElement) => {
+  const entry = drawn.get(area);
+  if (entry) {
+    if (entry.role !== role) {
+      entry.role = role;
+      entry.layer.setStyle(styleOf(role));
+    }
+    if (entry.layer.isPopupOpen()) entry.layer.getPopup().update();
+    return;
+  }
+  let layer = layerCache.get(area);
+  if (!layer) {
+    layer = geoJSON(area, { style: { lineJoin: 'round' } })
+      .bindPopup(content, { closeButton: false, className: 'map-popup', offset: [0, -4], maxWidth: 260, maxHeight: 220 })
+      .on({
+        mouseover: () => layer.setStyle({ weight: 3 }),
+        mouseout: () => layer.setStyle({ weight: 1.5 })
+      });
+    layerCache.set(area, layer);
+  }
+  layer.setStyle(styleOf(role));
+  layer.addTo(mapObject.value!);
+  // The United States and Spain also contain areas that are drawn on their own
+  if (['United States of America', 'Spain'].includes(area.properties.NAME)) layer.bringToBack();
+  drawn.set(area, { layer, role });
 };
 
 const updateMapLayers = () => {
   if (!mapObject.value || !worldGeoJson.value || !usStatesGeoJson.value) return;
-  mapLayers.value.forEach(({ layer }) => mapObject.value!.removeLayer(layer));
-
+  clearHighlight();
   const california = usStatesGeoJson.value.features.find((f: any) => f.properties.name === 'California');
-  const partnersByArea = new Map<any, TradePartner[]>();
-  combinedPartners.value.forEach(partner => {
-    getAreas(partner.name).forEach(({ feature }) => {
-      if (feature === california) return;
-      partnersByArea.set(feature, [...(partnersByArea.get(feature) || []), partner]);
-    });
+  const places = current.value?.places ?? new Map();
+  drawn.forEach(({ layer }, area) => {
+    if (area === california || places.has(area)) return;
+    layer.remove();
+    drawn.delete(area);
   });
-
-  const layers = Array.from(partnersByArea, ([area, partners]) => {
-    const isImport = partners.some(p => p.isImport);
-    const isExport = partners.some(p => p.isExport);
-    const { style, hover } = isImport && isExport ? STYLES.both : isImport ? STYLES.imports : STYLES.exports;
-    const role = isImport && isExport ? 'Imports and exports' : isImport ? 'Imports' : 'Exports';
-    return drawArea(area, style, hover, popup(partners.map(p => p.name).join(', '), `${role}, ${activeYear.value}`));
+  places.forEach((place, area) => {
+    if (area !== california) draw(area, roleOf(place), () => placePopup(area));
   });
-  layers.push(
-    drawArea(california, STYLES.california.style, STYLES.california.hover, popup('California', 'The map shows its trade partners.'))
-  );
-  mapLayers.value = layers;
+  draw(california, 'california', () => popup('California', ['The map shows its trade partners.']));
+  drawn.get(california)!.layer.bringToFront();
 };
 
-watch(combinedPartners, updateMapLayers);
+let highlighted: Drawn[] = [];
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+const clearHighlight = () => {
+  clearTimeout(highlightTimer);
+  highlighted.forEach(({ layer, role }) => layer.setStyle(styleOf(role)));
+  highlighted = [];
+};
+
+const highlightNewPartners = async () => {
+  await nextTick();
+  clearHighlight();
+  highlighted = Array.from(current.value?.addedPlaces ?? [], area => drawn.get(area)).filter(entry => entry !== undefined);
+  highlighted.forEach(({ layer }) => {
+    layer.setStyle({ color: '#22211d', weight: 3 });
+    layer.bringToFront();
+  });
+  highlightTimer = setTimeout(clearHighlight, 1500);
+};
+
+watch(current, updateMapLayers);
 watch(() => props.active, loadDataset);
 
 const fitMinZoom = () => {
@@ -286,6 +332,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopPlay();
+  clearTimeout(highlightTimer);
   resizeObserver?.disconnect();
   revokeActiveBlobUrl();
   mapObject.value?.remove();
@@ -294,24 +341,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="trade-map">
+  <main class="trade-map" @keydown.esc="openPanel = null">
     <h1 class="hidden">California's Trade in Energy Sources and Uses</h1>
 
     <!-- Patterns for the map and the legend -->
     <svg class="patterns" width="0" height="0" aria-hidden="true">
       <defs>
-        <pattern id="pattern-stripes" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <rect width="9" height="9" fill="rgba(234, 88, 12, 0.16)" />
-          <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
-        </pattern>
-        <pattern id="pattern-dots" width="9" height="9" patternUnits="userSpaceOnUse">
-          <rect width="9" height="9" fill="rgba(5, 150, 105, 0.16)" />
-          <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
-        </pattern>
-        <pattern id="pattern-both" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-          <rect width="9" height="9" fill="rgba(234, 88, 12, 0.07)" />
-          <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
-          <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
+        <pattern
+          v-for="(color, role) in COLORS"
+          :id="`pattern-${role}`"
+          :key="role"
+          width="9"
+          height="9"
+          patternTransform="rotate(45 0 0)"
+          patternUnits="userSpaceOnUse"
+        >
+          <rect width="9" height="9" :fill="color" fill-opacity=".18" />
+          <line v-if="role !== 'exports'" x1="0" y1="0" x2="0" y2="9" :stroke="color" stroke-width="1.6" />
+          <circle v-if="role !== 'imports'" cx="4.5" cy="4.5" r="1.5" :fill="color" />
         </pattern>
       </defs>
     </svg>
@@ -328,37 +375,41 @@ onBeforeUnmount(() => {
           @click="$emit('select', dataset)"
         >{{ dataset.title }}</button>
       </nav>
+      <p class="description">{{ active.description }}</p>
 
       <div v-if="!openPanel" class="panel-buttons">
         <button class="partners-button" type="button" @click="openPanel = 'partners'">
-          Partners <b>{{ combinedPartners.length }}</b>
+          Partners <b>{{ current?.partners.length ?? 0 }}</b>
         </button>
         <button class="about-button" type="button" @click="openPanel = 'about'">About the data</button>
       </div>
       <PartnersPanel
         v-if="openPanel === 'partners'"
-        :partners="combinedPartners"
+        :partners="current?.partners ?? []"
         :year="activeYear"
-        :imports-count="activeImports.size"
-        :exports-count="activeExports.size"
+        :imports-count="current?.importsCount ?? 0"
+        :exports-count="current?.exportsCount ?? 0"
         @focus="focusOnPartner"
         @close="openPanel = null"
       />
-      <AboutPanel v-if="openPanel === 'about'" @close="openPanel = null" />
+      <AboutPanel v-if="openPanel === 'about'" :datasets="datasets" @close="openPanel = null" />
 
       <p v-if="loadError || isLoading" class="notice" role="status">{{ loadError || 'Loading trade data…' }}</p>
       <p v-else-if="allTradesData?.isSavedCopy" class="notice" role="status">
-        The latest data could not be reached. This is a copy saved in August 2026.
+        The latest data could not be reached. This is a copy saved in December 2026.
       </p>
       <MapLegend />
     </div>
 
     <TimelineBar
-      :years="availableYears"
+      :history="history"
       :year-index="selectedYearIndex"
       :is-playing="isPlaying"
       :is-capturing="isCapturing"
       @update:year-index="selectYear"
+      :previous-stop="previousStop"
+      :next-stop="nextStop"
+      @step="step"
       @toggle-play="togglePlay"
       @reset="resetViewAndTimeline"
       @capture-screenshot="captureScreenshot"

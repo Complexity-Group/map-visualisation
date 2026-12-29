@@ -5,6 +5,7 @@
 import { BigImageControl, type BigImageControlOptions } from 'leaflet.BigImage';
 import { Point, Bounds, TileLayer, Marker, Circle, Path } from 'leaflet';
 import { osmTiles } from '../constants/geoData';
+import { CALIFORNIA, COLORS, type Role } from '../constants/tradeStyles';
 
 // Helper to extract all coordinate rings from a single Polygon or MultiPolygon
 export function extractRings(latlngs: any): any[][] {
@@ -19,78 +20,35 @@ export function extractRings(latlngs: any): any[][] {
   return rings;
 }
 
-// Helper to create a scaled-down canvas pattern matching the SVG colorblind patterns
-export function getCanvasPattern(
-  ctx: CanvasRenderingContext2D,
-  type: 'stripes' | 'dots' | 'both',
-  lineColor: string = '#ea580c',
-  dotColor: string = '#059669'
-): CanvasPattern | string {
-  const pCanvas = document.createElement('canvas');
-  if (type === 'stripes') {
-    pCanvas.width = 12;
-    pCanvas.height = 12;
-    const pctx = pCanvas.getContext('2d');
-    if (!pctx) return lineColor;
-    pctx.fillStyle = lineColor;
-    pctx.globalAlpha = 0.10;
-    pctx.fillRect(0, 0, 12, 12);
-    pctx.globalAlpha = 0.85;
-    pctx.strokeStyle = lineColor; // Orange lines
+/** Canvas version of the SVG patterns on the map: stripes for imports, dots for exports, and both together. */
+export function getCanvasPattern(ctx: CanvasRenderingContext2D, role: Role): CanvasPattern | string {
+  const color = COLORS[role];
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 12;
+  const pctx = tile.getContext('2d');
+  if (!pctx) return color;
+
+  pctx.fillStyle = pctx.strokeStyle = color;
+  pctx.globalAlpha = 0.18;
+  pctx.fillRect(0, 0, 12, 12);
+  pctx.globalAlpha = 0.9;
+  pctx.beginPath();
+  if (role !== 'exports') {
     pctx.lineWidth = 1.6;
-    pctx.beginPath();
     pctx.moveTo(0, 0); pctx.lineTo(12, 12);
     pctx.moveTo(-3, 9); pctx.lineTo(3, 15);
     pctx.moveTo(9, -3); pctx.lineTo(15, 3);
     pctx.stroke();
-    return ctx.createPattern(pCanvas, 'repeat') || lineColor;
-  } else if (type === 'dots') {
-    pCanvas.width = 12;
-    pCanvas.height = 12;
-    const pctx = pCanvas.getContext('2d');
-    if (!pctx) return dotColor;
-    pctx.fillStyle = dotColor;
-    pctx.globalAlpha = 0.10;
-    pctx.fillRect(0, 0, 12, 12);
-    pctx.globalAlpha = 0.85;
-    pctx.fillStyle = dotColor; // Green dots
-    pctx.beginPath();
+  }
+  pctx.beginPath();
+  if (role === 'exports') {
     pctx.arc(6, 6, 1.6, 0, Math.PI * 2);
-    pctx.fill();
-    return ctx.createPattern(pCanvas, 'repeat') || dotColor;
-  } else if (type === 'both') {
-    // Both: Smaller orange diagonal lines + smaller green dots
-    pCanvas.width = 12;
-    pCanvas.height = 12;
-    const pctx = pCanvas.getContext('2d');
-    if (!pctx) return lineColor;
-
-    // Subtle background tint
-    pctx.fillStyle = lineColor;
-    pctx.globalAlpha = 0.07;
-    pctx.fillRect(0, 0, 12, 12);
-
-    // 1. Scaled down orange lines
-    pctx.globalAlpha = 0.85;
-    pctx.strokeStyle = lineColor; // Orange (#ea580c)
-    pctx.lineWidth = 1.6;
-    pctx.beginPath();
-    pctx.moveTo(0, 0); pctx.lineTo(12, 12);
-    pctx.moveTo(-3, 9); pctx.lineTo(3, 15);
-    pctx.moveTo(9, -3); pctx.lineTo(15, 3);
-    pctx.stroke();
-
-    // 2. Scaled down green dots
-    pctx.fillStyle = dotColor; // Green (#059669)
-    pctx.globalAlpha = 0.90;
-    pctx.beginPath();
+  } else if (role === 'both') {
     pctx.arc(3, 9, 1.5, 0, Math.PI * 2);
     pctx.arc(9, 3, 1.5, 0, Math.PI * 2);
-    pctx.fill();
-
-    return ctx.createPattern(pCanvas, 'repeat') || lineColor;
   }
-  return lineColor;
+  pctx.fill();
+  return ctx.createPattern(tile, 'repeat') || color;
 }
 
 // Check if an image or ImageBitmap is fully loaded and ready to draw
@@ -224,30 +182,6 @@ export class CustomBigImageControl extends BigImageControl {
     }
   }
 
-  // Handle mobile resolution scaling if user clicks download directly on BigImage panel
-  async _handleDownload() {
-    const isMobile = window.innerWidth <= 768;
-    const targetElement = (this as any)._map?.getContainer();
-    const originalWidthStyle = targetElement?.style.width || '';
-    const originalHeightStyle = targetElement?.style.height || '';
-
-    if (isMobile && targetElement) {
-      targetElement.style.width = '1200px';
-      targetElement.style.height = '650px';
-      (this as any)._map?.invalidateSize({ animate: false });
-    }
-
-    try {
-      await super._handleDownload();
-    } finally {
-      if (isMobile && targetElement) {
-        targetElement.style.width = originalWidthStyle;
-        targetElement.style.height = originalHeightStyle;
-        (this as any)._map?.invalidateSize({ animate: false });
-      }
-    }
-  }
-
   // Extract all rings across single or multi-part polygons
   _processPath(layer: any) {
     if (layer._mRadius || !layer._latlngs) return;
@@ -312,16 +246,9 @@ export class CustomBigImageControl extends BigImageControl {
       ctx.globalAlpha = options.fillOpacity ?? 0.85;
       let fillStyle = options.fillColor || options.color || '#3388ff';
 
-      if (typeof fillStyle === 'string' && fillStyle.startsWith('url(')) {
-        if (fillStyle.includes('stripes')) {
-          fillStyle = getCanvasPattern(ctx, 'stripes', '#ea580c');
-        } else if (fillStyle.includes('dots')) {
-          fillStyle = getCanvasPattern(ctx, 'dots', '#ea580c', '#059669');
-        } else if (fillStyle.includes('both')) {
-          fillStyle = getCanvasPattern(ctx, 'both', '#ea580c', '#059669');
-        } else {
-          fillStyle = options.color || '#ea580c';
-        }
+      const role = /^url\(#pattern-(\w+)\)$/.exec(fillStyle)?.[1] as Role | undefined;
+      if (role) {
+        fillStyle = getCanvasPattern(ctx, role);
         ctx.globalAlpha = 0.92;
       }
 
@@ -532,28 +459,11 @@ export class CustomBigImageControl extends BigImageControl {
     ctx.font = '8.5px Manrope, system-ui, sans-serif';
     ctx.fillText('Trade partners', boxX + 10, boxY + 24);
 
-    const items = [
-      {
-        type: 'stripes',
-        label: 'Imports',
-        stroke: '#ea580c'
-      },
-      {
-        type: 'dots',
-        label: 'Exports',
-        stroke: '#059669'
-      },
-      {
-        type: 'both',
-        label: 'Both',
-        stroke: '#059669'
-      },
-      {
-        type: 'cali',
-        label: 'California',
-        fill: '#ca8a04',
-        stroke: '#854d0e'
-      }
+    const items: Array<{ role?: Role; label: string }> = [
+      { role: 'imports', label: 'Imports' },
+      { role: 'exports', label: 'Exports' },
+      { role: 'both', label: 'Both' },
+      { label: 'California' }
     ];
 
     let itemY = boxY + 38;
@@ -565,27 +475,15 @@ export class CustomBigImageControl extends BigImageControl {
       const swY = itemY;
 
       ctx.save();
-      if (item.type === 'cali') {
-        ctx.fillStyle = item.fill!;
-        ctx.beginPath();
-        if (typeof (ctx as any).roundRect === 'function') {
-          (ctx as any).roundRect(swX, swY, swSize, swSize, swRadius);
-        } else {
-          ctx.rect(swX, swY, swSize, swSize);
-        }
-        ctx.fill();
+      ctx.fillStyle = item.role ? getCanvasPattern(ctx, item.role) : CALIFORNIA.fill;
+      ctx.beginPath();
+      if (typeof (ctx as any).roundRect === 'function') {
+        (ctx as any).roundRect(swX, swY, swSize, swSize, swRadius);
       } else {
-        const pat = getCanvasPattern(ctx, item.type as any, '#ea580c', '#059669');
-        ctx.fillStyle = pat;
-        ctx.beginPath();
-        if (typeof (ctx as any).roundRect === 'function') {
-          (ctx as any).roundRect(swX, swY, swSize, swSize, swRadius);
-        } else {
-          ctx.rect(swX, swY, swSize, swSize);
-        }
-        ctx.fill();
+        ctx.rect(swX, swY, swSize, swSize);
       }
-      ctx.strokeStyle = item.stroke;
+      ctx.fill();
+      ctx.strokeStyle = item.role ? COLORS[item.role] : CALIFORNIA.stroke;
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.restore();
@@ -643,28 +541,6 @@ export class CustomBigImageControl extends BigImageControl {
             console.error('Failed to generate canvas image:', e);
             resolve();
             return;
-          }
-        }
-
-        const isIframe = typeof window !== 'undefined' && window.self !== window.top;
-
-        if (isIframe && typeof window !== 'undefined' && window.parent) {
-          try {
-            let dataUrl = '';
-            try {
-              dataUrl = (this as any).canvas.toDataURL(mimeType, quality);
-            } catch (e) {
-              dataUrl = downloadUrl;
-            }
-            window.parent.postMessage({
-              type: 'MAP_EXPORT_DOWNLOAD',
-              action: 'download',
-              fileName: fullFileName,
-              dataUrl,
-              format
-            }, '*');
-          } catch (e) {
-            // ignore postMessage error
           }
         }
 

@@ -4,17 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vue-tsc && rsbuild build && cp -r dist/* docs/",
+    "build": "vue-tsc && rsbuild build && rm -rf docs && cp -r dist docs",
     "dev": "rsbuild",
     "preview": "rsbuild preview"
   },
   "dependencies": {
-    "html-to-image": "^1.11.13",
-    "html2canvas": "^1.4.1",
     "leaflet": "^1.9.4",
     "leaflet.BigImage": "github:pasichnykvasyl/Leaflet.BigImage",
-    "vue": "^3.5.38",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "vue": "^3.5.38"
   },
   "devDependencies": {
     "@rsbuild/core": "^2.0.14",

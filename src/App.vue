@@ -11,12 +11,14 @@ const datasets: Dataset[] = [
   {
     id: 'sources',
     title: 'Energy Sources',
-    source: { sheetId: '1oJoqz6jeqosqrdmpV-xmdahXt7c33hF3JygEKmF1uNA', savedCopy: 'data/energy_sources.xlsx' }
+    description: 'An energy source is anything that generates energy.',
+    source: { sheetId: '1oJoqz6jeqosqrdmpV-xmdahXt7c33hF3JygEKmF1uNA', savedCopy: 'data/sources' }
   },
   {
     id: 'uses',
     title: 'Energy Uses',
-    source: { sheetId: '1rYqMxqs9HRAnR76y_7wgg37UDHAlLTCB7wxeUm1m4uU', savedCopy: 'data/energy_uses.xlsx' }
+    description: 'An energy use is anything that uses energy.',
+    source: { sheetId: '1rYqMxqs9HRAnR76y_7wgg37UDHAlLTCB7wxeUm1m4uU', savedCopy: 'data/uses' }
   }
 ];
 
