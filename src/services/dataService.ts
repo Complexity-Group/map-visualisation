@@ -2,13 +2,16 @@
  * Data Service: Asynchronous Spreadsheet Parsing & GeoJSON Pipeline
  */
 
-import * as XLSX from 'xlsx';
-import { SheetColumnData, type DataSource, type TradesData } from '../types/trades';
+import type { DataSource, PartnersByYear, TradesData } from '../types/trades';
+import { parseCsv } from '../utils/csv';
 
 // In-memory cache for processed GeoJSON databases to avoid re-fetching & re-processing across tab switches
 let cachedGeoData: { countriesJson: any; statesJson: any } | null = null;
 
 const loadedTrades = new Map<string, Promise<TradesData>>();
+
+/** A slow connection to Google should not keep the reader waiting when there is a saved copy. */
+const SHEET_TIMEOUT = 10000;
 
 /**
  * Loads a dataset from its Google Sheet, or from the saved copy if the sheet cannot be reached.
@@ -17,10 +20,12 @@ const loadedTrades = new Map<string, Promise<TradesData>>();
 export function loadTrades(source: DataSource): Promise<TradesData> {
   let trades = loadedTrades.get(source.sheetId);
   if (!trades) {
-    trades = parseSheetColumns(`https://docs.google.com/spreadsheets/d/${source.sheetId}/export?format=xlsx`)
+    const sheet = `https://docs.google.com/spreadsheets/d/${source.sheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=`;
+    trades = loadSheets(name => sheet + name, AbortSignal.timeout?.(SHEET_TIMEOUT))
+      .then(data => ({ ...data, isSavedCopy: false }))
       .catch(async (err) => {
         console.warn('Google Sheet not available, using the saved copy:', err);
-        return { ...(await parseSheetColumns(source.savedCopy)), isSavedCopy: true };
+        return { ...(await loadSheets(name => `${source.savedCopy}-${name}.csv`)), isSavedCopy: true };
       });
     trades.catch(() => loadedTrades.delete(source.sheetId));
     loadedTrades.set(source.sheetId, trades);
@@ -28,68 +33,31 @@ export function loadTrades(source: DataSource): Promise<TradesData> {
   return trades;
 }
 
-/**
- * Downloads and parses an XLSX workbook with the sheets "Imports" and "Exports".
- */
-async function parseSheetColumns(assetPath: string): Promise<TradesData> {
-  const response = await fetch(assetPath);
-  if (!response.ok) {
-    throw new Error(`HTTP error fetching ${assetPath}: ${response.status} ${response.statusText}`);
-  }
+/** Loads the sheets "Imports" and "Exports" as CSV. */
+async function loadSheets(address: (name: string) => string, signal?: AbortSignal) {
+  const [imports, exports] = await Promise.all(
+    ['Imports', 'Exports'].map(async (name) => {
+      const response = await fetch(address(name), { signal });
+      if (!response.ok) throw new Error(`HTTP error fetching ${name}: ${response.status}`);
+      return response.text();
+    })
+  );
+  // Google answers with the first sheet when a name does not exist, instead of with an error
+  if (imports === exports) throw new Error('The sheets "Imports" and "Exports" are the same');
+  return { imports: partnersByYear(imports), exports: partnersByYear(exports) };
+}
 
-  const arrayBuffer: ArrayBuffer = await response.arrayBuffer();
-
-  const workbook: XLSX.WorkBook = XLSX.read(arrayBuffer, {
-    type: 'array',
-    cellDates: true,
+/** Each column holds the year at the top and that year's partners below it. */
+function partnersByYear(csv: string): PartnersByYear {
+  const [header = [], ...rows] = parseCsv(csv);
+  const years: PartnersByYear = new Map();
+  header.forEach((cell, column) => {
+    const year = Number(cell);
+    if (!Number.isInteger(year) || year <= 0) return;
+    years.set(year, new Set(rows.map(row => (row[column] ?? '').trim()).filter(Boolean)));
   });
-
-  const parseSheet = (sheetName: string): SheetColumnData[] => {
-    const sheet: XLSX.WorkSheet | undefined = workbook.Sheets[sheetName];
-    if (!sheet || !sheet['!ref']) {
-      return [];
-    }
-
-    const range = XLSX.utils.decode_range(sheet['!ref']);
-    const result: SheetColumnData[] = [];
-
-    for (let C = range.s.c; C <= range.e.c; ++C) {
-      const col = new SheetColumnData();
-
-      const headerAddress = XLSX.utils.encode_cell({ r: range.s.r, c: C });
-      const headerCell = sheet[headerAddress];
-
-      if (headerCell !== undefined && headerCell.v !== undefined) {
-        const yearValue = Number(headerCell.v);
-        col.year = !Number.isNaN(yearValue) ? yearValue : undefined;
-      }
-
-      const countryList: string[] = [];
-      for (let R = range.s.r + 1; R <= range.e.r; ++R) {
-        const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
-        const cell = sheet[cellAddress];
-
-        if (cell !== undefined && cell.v !== undefined && cell.v !== null) {
-          const value = String(cell.v).trim();
-          if (value.length > 0) {
-            countryList.push(value);
-          }
-        }
-      }
-
-      col.countries = countryList.length > 0 ? countryList : undefined;
-      if (col.year) {
-        result.push(col);
-      }
-    }
-    return result;
-  };
-
-  const trades = { imports: parseSheet('Imports'), exports: parseSheet('Exports'), isSavedCopy: false };
-  if (trades.imports.length === 0 && trades.exports.length === 0) {
-    throw new Error(`No years found in ${assetPath}`);
-  }
-  return trades;
+  if (years.size === 0) throw new Error('No years found in the sheet');
+  return years;
 }
 
 /**
@@ -103,8 +71,8 @@ export async function loadAndProcessGeoData(): Promise<{ countriesJson: any; sta
   }
 
   const [countriesJson, statesJson] = await Promise.all([
-    fetch('data/countries.geojson').then(res => res.json()),
-    fetch('data/us-states.geojson').then(res => res.json())
+    loadJson('data/countries.geojson'),
+    loadJson('data/us-states.geojson')
   ]);
 
   // Geopolitical correction: move Crimea polygon from Russia (RUS) to Ukraine (UKR)
@@ -197,4 +165,10 @@ export async function loadAndProcessGeoData(): Promise<{ countriesJson: any; sta
 
   cachedGeoData = { countriesJson, statesJson };
   return cachedGeoData;
+}
+
+async function loadJson(address: string): Promise<any> {
+  const response = await fetch(address);
+  if (!response.ok) throw new Error(`HTTP error fetching ${address}: ${response.status}`);
+  return response.json();
 }

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 /** AboutPanel.vue - What the data cover, how former countries are drawn, and where the data come from. */
+import type { Dataset } from '../types/trades';
+
+defineProps<{ datasets: Dataset[] }>();
 defineEmits<{ (e: 'close'): void }>();
 </script>
 
@@ -11,7 +14,8 @@ defineEmits<{ (e: 'close'): void }>();
     </header>
     <div class="text">
       <p>The map shows which places California traded with, not how much was traded.</p>
-      <p>Many of the lists before 1989 describe a period rather than a single year, so they stay the same for several years. The number of partners rises sharply in 1989, when a more detailed source begins. From then on, the data cover goods that passed through California's customs districts, including goods on their way to or from other states.</p>
+      <p v-for="dataset in datasets" :key="dataset.id"><b>{{ dataset.title }}</b> {{ dataset.description }}</p>
+      <p>Many of the lists before 1989 describe a period rather than a single year, so they stay the same for several years. The number of partners rises sharply in 1989, when a more detailed source begins, so that jump is not all new trade. From then on, the data cover goods that passed through California's customs districts, including goods on their way to or from other states.</p>
       <p>For 1948 to 1962, the source covers exports of the entire United States. How its lists were limited to California, and where the imports for those years come from, is being confirmed.</p>
 
       <h3>Former countries</h3>

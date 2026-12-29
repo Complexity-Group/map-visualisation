@@ -37,7 +37,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 /* Leaflet's blending draws light lines between tiles at in-between zoom levels */
 .leaflet-container img.leaflet-tile { mix-blend-mode: normal; }
 .leaflet-overlay-pane path { stroke-linejoin: round; stroke-linecap: round; }
-.leaflet-top.leaflet-left { top: 52px; left: 2px; }
+.leaflet-top.leaflet-left { top: 108px; left: 2px; }
 .leaflet-bar, .leaflet-touch .leaflet-bar { border: 1px solid var(--rule); border-radius: 0; box-shadow: none; }
 .leaflet-bar a, .leaflet-bar a:first-child, .leaflet-bar a:last-child { background: var(--page); color: var(--ink); border-radius: 0 !important; }
 .leaflet-container .leaflet-control-attribution { background: rgba(235, 232, 225, .85); color: var(--ink2); font-size: 11px; }
@@ -47,6 +47,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .tabs button + button { border-left: 0; }
 .tabs button[aria-pressed='true'] { background: var(--ink); color: var(--page); }
 
+.description { position: absolute; top: 60px; left: 12px; width: max-content; max-width: min(380px, calc(100% - 160px)); margin: 0; padding: 7px 12px; background: rgba(235, 232, 225, .94); border: 1px solid var(--rule); font-size: .8rem; line-height: 1.4; }
 .panel-buttons { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .partners-button b { margin-left: 6px; font-weight: 500; color: var(--ink2); }
 
@@ -67,6 +68,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .about .text { padding: 4px 20px 20px; font: 400 1rem/1.5 var(--serif); }
 .about h3 { margin: 24px 0 0; font: 400 1.2rem/1.2 var(--serif); }
 .about .text p { margin: 12px 0 0; }
+.about .text b { margin-right: 4px; font-weight: 600; }
 .about ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .about li { padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: .94rem; line-height: 1.4; overflow-wrap: break-word; }
 
@@ -74,13 +76,32 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .legend li { display: flex; align-items: center; gap: 8px; }
 .legend svg { background: #fff; }
 
-.notice { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 120px); margin: 0; padding: 9px 14px; background: var(--page); border: 1px solid var(--rule); font-size: .86rem; line-height: 1.4; }
+.notice { position: absolute; left: 12px; bottom: 58px; width: max-content; max-width: min(380px, calc(100% - 24px)); margin: 0; padding: 9px 14px; background: var(--page); border: 1px solid var(--rule); font-size: .86rem; line-height: 1.4; }
 
-.timeline { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-top: 1px solid var(--rule); }
-.timeline .year { min-width: 3.4ch; font: 400 1.9rem/1 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 12px 8px; border-top: 1px solid var(--rule); }
+.year-notes { flex: 0 0 100%; min-height: 1.4em; margin: 0; font-size: .82rem; line-height: 1.4; color: var(--ink2); }
+.year-notes b { margin-right: 10px; font: 400 1rem/1.3 var(--serif); color: var(--ink); }
+.controls { display: flex; align-items: center; gap: 8px; }
+.controls .step { width: 36px; padding: 0; font-size: 1.15rem; }
+.controls .step + .step { margin-left: -9px; }
+.timeline .year { min-width: 3.4ch; margin-left: 4px; font: 400 1.9rem/1 var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .slider { flex: 1; min-width: 0; }
-.slider input { display: block; width: 100%; height: 22px; margin: 0; accent-color: var(--ink); cursor: pointer; }
-.slider .ends { display: flex; justify-content: space-between; font-size: .72rem; color: var(--ink2); }
+/* The thumb is 16px wide, so its center moves between 8px from each end */
+.chart, .moments { position: relative; margin: 0 8px; }
+.chart { height: 38px; border-bottom: 1px solid var(--hair); }
+.chart svg { position: absolute; bottom: 0; width: 100%; height: 25px; overflow: visible; }
+.chart .area { fill: var(--hair); }
+.chart .line { fill: none; stroke: var(--ink2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.chart-title, .new-source span { font-size: .7rem; line-height: 1; color: var(--ink2); white-space: nowrap; }
+.chart-title { position: absolute; top: 0; left: 0; }
+.new-source { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--ink); }
+.new-source span { position: absolute; top: 0; right: 6px; }
+.chart .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); }
+.slider input { display: block; width: 100%; height: 20px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.moments { height: 24px; }
+.moments button, .moments .end { position: absolute; transform: translateX(-50%); min-height: 24px; padding: 0 2px; border: 0; background: none; font: 500 .72rem/24px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink2); }
+.moments button { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.moments .end { left: 100%; }
 
 .map-popup .leaflet-popup-content-wrapper { background: var(--page); color: var(--ink); border: 1px solid var(--rule); border-radius: 0; box-shadow: none; }
 .map-popup .leaflet-popup-content { margin: 12px 16px; min-width: 120px; }
@@ -89,12 +110,20 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .map-popup p { margin: 4px 0 0 !important; font: 500 .78rem/1.4 var(--sans); color: var(--ink2); }
 
 @media (max-width: 640px) {
-  .timeline { flex-wrap: wrap; gap: 8px 10px; }
+  .timeline { justify-content: space-between; gap: 6px 8px; }
   .timeline .slider { order: -1; flex: 0 0 100%; }
-  .timeline .year { flex: 1; }
+  .year-notes { order: -2; min-height: 2.8em; }
+  .year-notes b { display: block; }
+  .controls { gap: 6px; }
+  .controls button { padding: 0 9px; }
+  .controls .step { width: 32px; padding: 0; }
+  .controls .step + .step { margin-left: -7px; }
+  .timeline .year { font-size: 1.5rem; }
+  .moments button, .moments .end { font-size: .66rem; padding: 0; }
+  .leaflet-top.leaflet-left { top: 128px; }
   .legend { bottom: 26px; gap: 6px 12px; padding: 7px 10px; font-size: .74rem; }
   .tabs button, .panel-buttons button { padding: 0 11px; }
-  .notice { top: 116px; }
+  .notice { bottom: 70px; }
 }
 
 /* The image is saved with the "Save image" button, so the plugin's own button is hidden */
