@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * CaliforniaTrades.vue - Interactive Map Visualisation Component
- * Orchestrates map state, timeline controls, data loading, and geospatial rendering.
+ * CaliforniaTrades.vue - The map, its timeline, and its list of trade partners.
  */
 
 import { ref, onMounted, shallowRef, computed, watch, onBeforeUnmount } from 'vue';
@@ -11,200 +10,113 @@ import {
   geoJSON,
   featureGroup,
   type Map as LeafletMap,
-  type Layer
 } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.BigImage/dist/Leaflet.BigImage.min.css';
 
-import type { TradesData, TradePartner, GeoFeatureResolution } from '../types/trades';
+import type { Dataset, TradesData, TradePartner, GeoFeatureResolution } from '../types/trades';
 import { osmTiles, worldBounds } from '../constants/geoData';
-import { resolveGeoJsonFeature, getPartnerCoordinates } from '../utils/geoResolver';
-import { parseSheetColumns, loadAndProcessGeoData } from '../services/dataService';
+import { resolveAreas } from '../utils/geoResolver';
+import { loadTrades, loadAndProcessGeoData } from '../services/dataService';
 import { CustomBigImageControl, revokeActiveBlobUrl } from '../utils/CustomBigImageControl';
 
-import TradeLegendCard from './TradeLegendCard.vue';
-import TimelineCard from './TimelineCard.vue';
-import TradingPartnersCard from './TradingPartnersCard.vue';
-import AnalyticsCard from './AnalyticsCard.vue';
+import MapLegend from './MapLegend.vue';
+import PartnersPanel from './PartnersPanel.vue';
+import TimelineBar from './TimelineBar.vue';
 
 const props = defineProps<{
-  dataSource: string;
-  title: string;
-  activeTab: 'sources' | 'sources-no-food' | 'uses';
+  datasets: Dataset[];
+  active: Dataset;
 }>();
 
-const emit = defineEmits<{
-  (e: 'switchTab', tab: 'sources' | 'sources-no-food' | 'uses'): void;
+defineEmits<{
+  (e: 'select', dataset: Dataset): void;
 }>();
 
-const worldGeoJson = ref<any>(null);
-const usStatesGeoJson = ref<any>(null);
-const featureResolutionCache = new Map<string, GeoFeatureResolution | null>();
+const worldGeoJson = shallowRef<any>(null);
+const usStatesGeoJson = shallowRef<any>(null);
+const areasCache = new Map<string, GeoFeatureResolution[]>();
 
-const getGeoJsonFeature = (partnerName: string): GeoFeatureResolution | null => {
-  return resolveGeoJsonFeature(
-    partnerName,
-    worldGeoJson.value,
-    usStatesGeoJson.value,
-    featureResolutionCache
-  );
-};
-
-const getPartnerCoords = (partnerName: string): [number, number] | null => {
-  return getPartnerCoordinates(partnerName, getGeoJsonFeature(partnerName));
-};
+const getAreas = (partnerName: string): GeoFeatureResolution[] =>
+  resolveAreas(partnerName, worldGeoJson.value, usStatesGeoJson.value, areasCache);
 
 const mapContainer = ref<HTMLDivElement | null>(null);
 const mapObject = shallowRef<LeafletMap | null>(null);
-const currentTileLayer = shallowRef<Layer | null>(null);
+const mapLayers = shallowRef<Array<{ area: any; layer: any }>>([]);
 
-const themeMode = ref<'light' | 'dark'>('light');
-const allTradesData = ref<TradesData | null>(null);
+const allTradesData = shallowRef<TradesData | null>(null);
+const isLoading = ref(true);
+const loadError = ref('');
 
 const availableYears = computed(() => {
   if (!allTradesData.value) return [];
-  const importYears = allTradesData.value.imports.map(d => d.year!);
-  const exportYears = allTradesData.value.exports.map(d => d.year!);
-  const union = Array.from(new Set([...importYears, ...exportYears]));
-  return union.sort((a, b) => a - b);
+  const { imports, exports } = allTradesData.value;
+  return Array.from(new Set([...imports, ...exports].map(d => d.year!))).sort((a, b) => a - b);
 });
 
 const selectedYearIndex = ref(0);
-const isLoading = ref(true);
 const isPlaying = ref(false);
 let playInterval: ReturnType<typeof setInterval> | null = null;
-const mapLayers = shallowRef<Layer[]>([]);
 
-const activeYear = computed(() => availableYears.value[selectedYearIndex.value] || null);
+const activeYear = computed(() => availableYears.value[selectedYearIndex.value] ?? null);
 
-const activeImports = computed(() => {
-  if (!activeYear.value || !allTradesData.value) return [];
-  const found = allTradesData.value.imports.find(c => c.year === activeYear.value);
-  return found?.countries || [];
-});
-
-const activeExports = computed(() => {
-  if (!activeYear.value || !allTradesData.value) return [];
-  const found = allTradesData.value.exports.find(c => c.year === activeYear.value);
-  return found?.countries || [];
-});
+const partnersIn = (columns: TradesData['imports'] | undefined) =>
+  new Set(columns?.find(c => c.year === activeYear.value)?.countries || []);
+const activeImports = computed(() => partnersIn(allTradesData.value?.imports));
+const activeExports = computed(() => partnersIn(allTradesData.value?.exports));
 
 const combinedPartners = computed<TradePartner[]>(() => {
-  const list: TradePartner[] = [];
-  const uniqueNames = Array.from(new Set([...activeImports.value, ...activeExports.value]));
-
-  uniqueNames.forEach(name => {
-    list.push({
+  const bordersLoaded = Boolean(worldGeoJson.value && usStatesGeoJson.value);
+  return Array.from(new Set([...activeImports.value, ...activeExports.value]))
+    .map(name => ({
       name,
-      isImport: activeImports.value.includes(name),
-      isExport: activeExports.value.includes(name)
-    });
-  });
-
-  return list.sort((a, b) => a.name.localeCompare(b.name));
+      isImport: activeImports.value.has(name),
+      isExport: activeExports.value.has(name),
+      isOnMap: !bordersLoaded || getAreas(name).length > 0
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const setTileLayer = () => {
-  if (!mapObject.value) return;
-
-  if (currentTileLayer.value) {
-    mapObject.value.removeLayer(currentTileLayer.value);
-  }
-
-  const attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
-  currentTileLayer.value = tileLayer(osmTiles, {
-    maxZoom: 18,
-    attribution,
-    crossOrigin: 'anonymous',
-    bounds: worldBounds,
-    noWrap: true
-  }).addTo(mapObject.value);
-};
-
+const isPartnersOpen = ref(false);
 const isCapturing = ref(false);
-const isLegendCollapsed = ref(true);
-const isTimelineCollapsed = ref(false);
-const isPartnersCollapsed = ref(true);
-const isAnalyticsCollapsed = ref(true);
-
-const toggleCard = (card: 'legend' | 'timeline' | 'partners' | 'analytics') => {
-  const isMobile = typeof window !== 'undefined' ? window.innerWidth <= 768 : false;
-  if (card === 'legend') {
-    const willOpen = isLegendCollapsed.value;
-    isLegendCollapsed.value = !willOpen;
-    if (isMobile && willOpen) {
-      isTimelineCollapsed.value = true;
-      isPartnersCollapsed.value = true;
-      isAnalyticsCollapsed.value = true;
-    }
-  } else if (card === 'timeline') {
-    const willOpen = isTimelineCollapsed.value;
-    isTimelineCollapsed.value = !willOpen;
-    if (isMobile && willOpen) {
-      isLegendCollapsed.value = true;
-      isPartnersCollapsed.value = true;
-      isAnalyticsCollapsed.value = true;
-    }
-  } else if (card === 'partners') {
-    const willOpen = isPartnersCollapsed.value;
-    isPartnersCollapsed.value = !willOpen;
-    if (isMobile && willOpen) {
-      isLegendCollapsed.value = true;
-      isTimelineCollapsed.value = true;
-      isAnalyticsCollapsed.value = true;
-    }
-  } else if (card === 'analytics') {
-    const willOpen = isAnalyticsCollapsed.value;
-    isAnalyticsCollapsed.value = !willOpen;
-    if (isMobile && willOpen) {
-      isLegendCollapsed.value = true;
-      isTimelineCollapsed.value = true;
-      isPartnersCollapsed.value = true;
-    }
-  }
-};
-
 const bigImageControlInstance = shallowRef<CustomBigImageControl | null>(null);
 
-const captureScreenshot = async () => {
-  if (isCapturing.value || !bigImageControlInstance.value) return;
-  isCapturing.value = true;
-
+/** Loads the active dataset. The year stays the same when the reader changes tabs, and starts at the latest one. */
+const loadDataset = async (dataset: Dataset) => {
+  const year = activeYear.value;
+  isLoading.value = true;
+  loadError.value = '';
   try {
-    const sanitizedTitle = props.title ? props.title.replace(/[']/g, '').replace(/[\/\s]+/g, '-') : 'Map-Visualization';
-    const fileName = `${sanitizedTitle}-${activeYear.value || 'Map'}`;
-    bigImageControlInstance.value.options.fileName = fileName;
-    bigImageControlInstance.value.options.exportFormat = 'jpeg';
-    (bigImageControlInstance.value as any).categoryTitle = props.title;
-    (bigImageControlInstance.value as any).activeYear = activeYear.value;
-    if ((bigImageControlInstance.value as any)._formatSelect) {
-      (bigImageControlInstance.value as any)._formatSelect.value = 'jpeg';
-    }
-
-    await bigImageControlInstance.value._generateAndDownloadImage(1);
+    const data = await loadTrades(dataset.source);
+    if (dataset !== props.active) return;
+    allTradesData.value = data;
+    const sameYear = year === null ? -1 : availableYears.value.indexOf(year);
+    selectedYearIndex.value = sameYear >= 0 ? sameYear : availableYears.value.length - 1;
   } catch (err) {
-    console.error('Failed to capture screenshot via Leaflet.BigImage:', err);
-  } finally {
-    isCapturing.value = false;
+    if (dataset !== props.active) return;
+    console.error('Failed to load trades data:', err);
+    stopPlay();
+    allTradesData.value = null;
+    loadError.value = 'The trade data could not be loaded. Please try again later.';
   }
+  isLoading.value = false;
 };
 
-const togglePlay = () => {
-  if (isPlaying.value) {
-    stopPlay();
-  } else {
-    if (selectedYearIndex.value >= availableYears.value.length - 1) {
-      selectedYearIndex.value = 0;
-    }
-    isPlaying.value = true;
-    playInterval = setInterval(() => {
-      if (selectedYearIndex.value < availableYears.value.length - 1) {
-        selectedYearIndex.value++;
-      } else {
-        stopPlay();
-      }
-    }, 1500);
+const captureScreenshot = async () => {
+  const control = bigImageControlInstance.value as any;
+  if (isCapturing.value || !control) return;
+  isCapturing.value = true;
+  try {
+    control.options.fileName = `California-${props.active.title.replace(/\s+/g, '-')}-${activeYear.value}`;
+    control.options.exportFormat = 'jpeg';
+    control.categoryTitle = `California's ${props.active.title}`;
+    control.activeYear = activeYear.value;
+    if (control._formatSelect) control._formatSelect.value = 'jpeg';
+    await control._generateAndDownloadImage(1);
+  } catch (err) {
+    console.error('Failed to save the map image:', err);
+  } finally {
+    isCapturing.value = false;
   }
 };
 
@@ -216,264 +128,120 @@ const stopPlay = () => {
   }
 };
 
+const togglePlay = () => {
+  if (isPlaying.value) {
+    stopPlay();
+    return;
+  }
+  if (selectedYearIndex.value >= availableYears.value.length - 1) {
+    selectedYearIndex.value = 0;
+  }
+  isPlaying.value = true;
+  playInterval = setInterval(() => {
+    if (selectedYearIndex.value < availableYears.value.length - 1) {
+      selectedYearIndex.value++;
+    } else {
+      stopPlay();
+    }
+  }, 1500);
+};
+
+const selectYear = (index: number) => {
+  stopPlay();
+  selectedYearIndex.value = index;
+};
+
+const openingCenter: [number, number] = [20.0, -70.0];
+
 const resetViewAndTimeline = () => {
   stopPlay();
-  selectedYearIndex.value = 0;
-  if (mapObject.value) {
-    const minZ = mapObject.value.getMinZoom ? mapObject.value.getMinZoom() : 2.0;
-    mapObject.value.flyTo([20.0, -70.0], minZ, { duration: 0.8 });
-    mapObject.value.closePopup();
-  }
+  selectedYearIndex.value = Math.max(availableYears.value.length - 1, 0);
+  mapObject.value?.closePopup();
+  mapObject.value?.flyTo(openingCenter, mapObject.value.getMinZoom(), { duration: 0.8 });
 };
 
-const focusOnLocation = (partnerName: string) => {
-  const res = getGeoJsonFeature(partnerName);
-  if (res && mapObject.value) {
-    const matchingLayers = mapLayers.value.filter((l: any) => {
-      if (l.feature === res.feature) return true;
-      if (l.getLayers) {
-        return l.getLayers().some((sub: any) => sub.feature === res.feature);
-      }
-      return false;
-    });
-
-    if (matchingLayers.length > 0) {
-      const group = featureGroup(matchingLayers);
-      const bounds = group.getBounds();
-      if (bounds.isValid()) {
-        mapObject.value.flyToBounds(bounds, {
-          padding: [80, 80],
-          maxZoom: 5,
-          duration: 1.2
-        });
-        matchingLayers[0].openPopup();
-        return;
-      }
-    }
-  }
-
-  const coords = getPartnerCoords(partnerName);
-  if (coords && mapObject.value) {
-    mapObject.value.flyTo(coords, 4, {
-      duration: 1.2
-    });
-  }
+const focusOnPartner = (partnerName: string) => {
+  const areas = getAreas(partnerName).map(area => area.feature);
+  const layers = mapLayers.value.filter(({ area }) => areas.includes(area)).map(({ layer }) => layer);
+  if (!mapObject.value || layers.length === 0) return;
+  mapObject.value.flyToBounds(featureGroup(layers).getBounds(), { padding: [80, 80], maxZoom: 5, duration: 1.2 });
+  layers[0].openPopup();
 };
 
-const clearLayers = () => {
-  if (mapObject.value) {
-    mapLayers.value.forEach(layer => {
-      mapObject.value!.removeLayer(layer);
-    });
-    mapLayers.value = [];
-  }
+/** Names come from a spreadsheet, so they are added as text and never as HTML. */
+const popup = (title: string, text: string) => {
+  const box = document.createElement('div');
+  const heading = document.createElement('h3');
+  const line = document.createElement('p');
+  heading.textContent = title;
+  line.textContent = text;
+  box.append(heading, line);
+  return box;
+};
+
+const drawArea = (area: any, style: any, hover: any, content: HTMLElement) => {
+  const layer = geoJSON(area, { style: { weight: 1.5, lineJoin: 'round', ...style } })
+    .bindPopup(content, { closeButton: false, className: 'map-popup', offset: [0, -4] })
+    .on({
+      mouseover: (e: any) => e.target.setStyle(hover),
+      mouseout: (e: any) => e.target.setStyle({ weight: 1.5, ...style })
+    })
+    .addTo(mapObject.value!);
+  return { area, layer };
+};
+
+const STYLES = {
+  both: { style: { color: '#059669', fillColor: 'url(#pattern-both)', fillOpacity: 1 }, hover: { color: '#047857', weight: 2.5 } },
+  imports: { style: { color: '#ea580c', fillColor: 'url(#pattern-stripes)', fillOpacity: 1 }, hover: { color: '#c2410c', weight: 2.5 } },
+  exports: { style: { color: '#059669', fillColor: 'url(#pattern-dots)', fillOpacity: 1 }, hover: { color: '#047857', weight: 2.5 } },
+  california: { style: { color: '#854d0e', fillColor: '#ca8a04', fillOpacity: 0.85 }, hover: { color: '#713f12', weight: 2.5 } }
 };
 
 const updateMapLayers = () => {
-  if (!mapObject.value || isLoading.value || !worldGeoJson.value || !usStatesGeoJson.value) return;
-  clearLayers();
+  if (!mapObject.value || !worldGeoJson.value || !usStatesGeoJson.value) return;
+  mapLayers.value.forEach(({ layer }) => mapObject.value!.removeLayer(layer));
 
-  const newLayers: Layer[] = [];
-
-  const setupHover = (geoLayer: any, hoverColor: string, baseColor: string) => {
-    geoLayer.on({
-      mouseover: (e: any) => {
-        const layer = e.target;
-        layer.setStyle({
-          color: hoverColor,
-          weight: 2.5
-        });
-      },
-      mouseout: (e: any) => {
-        const layer = e.target;
-        layer.setStyle({
-          color: baseColor,
-          weight: 1.5
-        });
-      }
-    });
-  };
-
-  const featureGroupMap = new Map<string, {
-    feature: any;
-    type: 'country' | 'state';
-    partners: Array<{ name: string; isImport: boolean; isExport: boolean }>;
-  }>();
-
+  const california = usStatesGeoJson.value.features.find((f: any) => f.properties.name === 'California');
+  const partnersByArea = new Map<any, TradePartner[]>();
   combinedPartners.value.forEach(partner => {
-    const res = getGeoJsonFeature(partner.name);
-    if (res) {
-      const { feature, type } = res;
-      if (type === 'state' && feature.properties.name === 'California') {
-        return;
-      }
-      const key = type === 'state' 
-        ? `state:${feature.properties.name}` 
-        : `country:${feature.properties.NAME}`;
-
-      if (!featureGroupMap.has(key)) {
-        featureGroupMap.set(key, { feature, type, partners: [] });
-      }
-      featureGroupMap.get(key)!.partners.push(partner);
-    }
+    getAreas(partner.name).forEach(({ feature }) => {
+      if (feature === california) return;
+      partnersByArea.set(feature, [...(partnersByArea.get(feature) || []), partner]);
+    });
   });
 
-  featureGroupMap.forEach(({ feature, partners }) => {
+  const layers = Array.from(partnersByArea, ([area, partners]) => {
     const isImport = partners.some(p => p.isImport);
     const isExport = partners.some(p => p.isExport);
-    const displayName = partners.map(p => p.name).join(' & ');
-
-    let tradeRoleText = '';
-    if (isImport && isExport) {
-      tradeRoleText = 'Import & Export Partner';
-    } else if (isImport) {
-      tradeRoleText = 'Import Partner';
-    } else {
-      tradeRoleText = 'Export Partner';
-    }
-
-    const popupHtml = `
-      <div class="custom-map-popup-card">
-        <div class="popup-card-content">
-          <h4 class="popup-card-title">${displayName}</h4>
-          <p class="popup-card-description">Historical ${tradeRoleText.toLowerCase()} with California in the year ${activeYear.value}.</p>
-          <div class="popup-card-footer">
-            <span class="popup-card-tag">${tradeRoleText}</span>
-            <span class="popup-card-coords">Region Highlighted</span>
-          </div>
-        </div>
-      </div>
-    `;
-
-    if (isImport && isExport) {
-      const bothLayer = geoJSON(feature, {
-        style: {
-          color: themeMode.value === 'dark' ? '#10b981' : '#059669',
-          weight: 1.5,
-          fillColor: themeMode.value === 'dark' ? 'url(#colorblind-both)' : 'url(#colorblind-both-light)',
-          fillOpacity: 1.0,
-          lineJoin: 'round'
-        }
-      }).addTo(mapObject.value!);
-
-      bothLayer.bindPopup(popupHtml, {
-        closeButton: false,
-        className: 'custom-leaflet-popup',
-        offset: [0, -10]
-      });
-      setupHover(bothLayer, themeMode.value === 'dark' ? '#34d399' : '#047857', themeMode.value === 'dark' ? '#10b981' : '#059669');
-      newLayers.push(bothLayer);
-    } else if (isImport) {
-      const impLayer = geoJSON(feature, {
-        style: {
-          color: themeMode.value === 'dark' ? '#f97316' : '#ea580c',
-          weight: 1.5,
-          fillColor: themeMode.value === 'dark' ? 'url(#colorblind-stripes)' : 'url(#colorblind-stripes-light)',
-          fillOpacity: 1.0,
-          lineJoin: 'round'
-        }
-      }).addTo(mapObject.value!);
-
-      impLayer.bindPopup(popupHtml, {
-        closeButton: false,
-        className: 'custom-leaflet-popup',
-        offset: [0, -10]
-      });
-      setupHover(impLayer, themeMode.value === 'dark' ? '#fb923c' : '#c2410c', themeMode.value === 'dark' ? '#f97316' : '#ea580c');
-      newLayers.push(impLayer);
-    } else if (isExport) {
-      const expLayer = geoJSON(feature, {
-        style: {
-          color: themeMode.value === 'dark' ? '#10b981' : '#059669',
-          weight: 1.5,
-          fillColor: themeMode.value === 'dark' ? 'url(#colorblind-dots)' : 'url(#colorblind-dots-light)',
-          fillOpacity: 1.0,
-          lineJoin: 'round'
-        }
-      }).addTo(mapObject.value!);
-
-      expLayer.bindPopup(popupHtml, {
-        closeButton: false,
-        className: 'custom-leaflet-popup',
-        offset: [0, -10]
-      });
-      setupHover(expLayer, themeMode.value === 'dark' ? '#34d399' : '#047857', themeMode.value === 'dark' ? '#10b981' : '#059669');
-      newLayers.push(expLayer);
-    }
+    const { style, hover } = isImport && isExport ? STYLES.both : isImport ? STYLES.imports : STYLES.exports;
+    const role = isImport && isExport ? 'Imports and exports' : isImport ? 'Imports' : 'Exports';
+    return drawArea(area, style, hover, popup(partners.map(p => p.name).join(', '), `${role}, ${activeYear.value}`));
   });
-
-  if (usStatesGeoJson.value) {
-    const caliFeature = usStatesGeoJson.value.features.find((f: any) => f.properties.name === 'California');
-    if (caliFeature) {
-      const caliLayer = geoJSON(caliFeature, {
-        style: {
-          color: '#854d0e',
-          weight: 2,
-          fillColor: '#ca8a04',
-          fillOpacity: 0.85,
-          lineJoin: 'round'
-        }
-      }).addTo(mapObject.value!);
-
-      const caliPopupHtml = `
-        <div class="custom-map-popup-card">
-          <div class="popup-card-content">
-            <h4 class="popup-card-title">California</h4>
-            <p class="popup-card-description">State of California (Primary Trade Hub)</p>
-            <div class="popup-card-footer">
-              <span class="popup-card-tag" style="background: rgba(202, 138, 4, 0.2); color: #854d0e;">Home Region</span>
-              <span class="popup-card-coords">Anchor Base</span>
-            </div>
-          </div>
-        </div>
-      `;
-
-      caliLayer.bindPopup(caliPopupHtml, {
-        closeButton: false,
-        className: 'custom-leaflet-popup',
-        offset: [0, -10]
-      });
-
-      caliLayer.on({
-        mouseover: (e: any) => {
-          e.target.setStyle({ color: '#713f12', weight: 2.5, fillOpacity: 0.95 });
-        },
-        mouseout: (e: any) => {
-          e.target.setStyle({ color: '#854d0e', weight: 2, fillOpacity: 0.85 });
-        }
-      });
-
-      newLayers.push(caliLayer);
-    }
-  }
-
-  mapLayers.value = newLayers;
-
-  if (newLayers.length > 0 && !isPlaying.value && isInitialLoad.value) {
-    isInitialLoad.value = false;
-    const group = featureGroup(newLayers);
-    const bounds = group.getBounds();
-    if (bounds.isValid()) {
-      mapObject.value.fitBounds(bounds, {
-        padding: [30, 30],
-        maxZoom: 4.5,
-        animate: false
-      });
-    }
-  }
+  layers.push(
+    drawArea(california, STYLES.california.style, STYLES.california.hover, popup('California', 'The map shows its trade partners.'))
+  );
+  mapLayers.value = layers;
 };
 
-const isInitialLoad = ref(true);
+watch(combinedPartners, updateMapLayers);
+watch(() => props.active, loadDataset);
 
-watch(combinedPartners, () => {
-  updateMapLayers();
-});
+const fitMinZoom = () => {
+  const mapInst = mapObject.value;
+  if (!mapInst) return;
+  mapInst.invalidateSize({ animate: false });
+  const minZoom = Math.max(mapInst.getBoundsZoom(worldBounds, true) + 0.02, 1);
+  mapInst.setMinZoom(minZoom);
+  if (mapInst.getZoom() < minZoom) mapInst.setZoom(minZoom);
+};
+
+let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
   if (!mapContainer.value) return;
 
   const mapInst = map(mapContainer.value, {
-    minZoom: 1.5,
+    minZoom: 1,
     maxZoom: 10,
     zoomSnap: 0,
     worldCopyJump: false,
@@ -482,211 +250,113 @@ onMounted(() => {
     bounceAtZoomLimits: false
   });
   mapObject.value = mapInst;
+  mapInst.setView(openingCenter, 1);
+  fitMinZoom();
+  mapInst.setView(openingCenter, mapInst.getMinZoom());
 
-  setTileLayer();
+  tileLayer(osmTiles, {
+    maxZoom: 18,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    crossOrigin: 'anonymous',
+    bounds: worldBounds,
+    noWrap: true
+  }).addTo(mapInst);
 
-  mapInst.invalidateSize({ animate: false });
-  const computedMinZoom = Math.max(mapInst.getBoundsZoom(worldBounds, true) + 0.02, 1.5);
-  mapInst.setMinZoom(computedMinZoom);
-  mapInst.setMaxBounds(worldBounds);
-  mapInst.setView([20.0, -70.0], computedMinZoom);
-
-  const dockEl = document.querySelector('.bottom-dock-container') as HTMLElement | null;
-  if (dockEl) {
-    dockEl.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
-    dockEl.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
-    dockEl.addEventListener('pointerdown', (e) => e.stopPropagation());
-  }
-
-  parseSheetColumns(props.dataSource)
-    .then((data) => {
-      isLoading.value = false;
-      allTradesData.value = data;
-      selectedYearIndex.value = 0;
-    })
-    .catch((err) => {
-      console.error('Failed to parse trades data:', err);
-      isLoading.value = false;
-    });
+  loadDataset(props.active);
 
   loadAndProcessGeoData()
     .then(({ countriesJson, statesJson }) => {
+      areasCache.clear();
       worldGeoJson.value = countriesJson;
       usStatesGeoJson.value = statesJson;
-      featureResolutionCache.clear();
-      updateMapLayers();
     })
-    .catch(err => console.error('Failed to load GeoJSON databases:', err));
+    .catch(err => {
+      console.error('Failed to load country and state borders:', err);
+      loadError.value = 'The map could not be loaded. Please try again later.';
+    });
 
-  const bigImage = new CustomBigImageControl({
-    position: 'topright',
-    title: 'Export Map as Image',
-    downloadTitle: 'Download JPEG',
-    exportFormat: 'jpeg',
-    fileName: `${props.title ? props.title.replace(/[']/g, '').replace(/[\/\s]+/g, '-') : 'Map-Visualization'}-${activeYear.value || 'Map'}`,
-    maxScale: 3,
-    minScale: 1
-  });
-  (bigImage as any).categoryTitle = props.title;
-  (bigImage as any).activeYear = activeYear.value;
+  const bigImage = new CustomBigImageControl({ exportFormat: 'jpeg', maxScale: 3, minScale: 1 });
   bigImageControlInstance.value = bigImage;
   mapInst.addControl(bigImage);
 
-  window.addEventListener('resize', handleResize);
+  resizeObserver = new ResizeObserver(fitMinZoom);
+  resizeObserver.observe(mapContainer.value);
 });
-
-watch([() => props.title, activeYear], () => {
-  if (bigImageControlInstance.value) {
-    const sanitizedTitle = props.title ? props.title.replace(/[']/g, '').replace(/[\/\s]+/g, '-') : 'Map-Visualization';
-    bigImageControlInstance.value.options.fileName = `${sanitizedTitle}-${activeYear.value || 'Map'}`;
-    (bigImageControlInstance.value as any).categoryTitle = props.title;
-    (bigImageControlInstance.value as any).activeYear = activeYear.value;
-  }
-}, { immediate: true });
-
-const handleResize = () => {
-  if (mapObject.value) {
-    mapObject.value.invalidateSize({ animate: false });
-    const dynamicMinZoom = Math.max(mapObject.value.getBoundsZoom(worldBounds, true) + 0.02, 1.5);
-    mapObject.value.setMinZoom(dynamicMinZoom);
-    mapObject.value.setMaxBounds(worldBounds);
-    if (mapObject.value.getZoom() < dynamicMinZoom) {
-      mapObject.value.setZoom(dynamicMinZoom);
-    }
-  }
-};
 
 onBeforeUnmount(() => {
   stopPlay();
-  window.removeEventListener('resize', handleResize);
+  resizeObserver?.disconnect();
   revokeActiveBlobUrl();
-  if (bigImageControlInstance.value && mapObject.value) {
-    mapObject.value.removeControl(bigImageControlInstance.value);
-    bigImageControlInstance.value = null;
-  }
-  if (mapObject.value) {
-    mapObject.value.remove();
-    mapObject.value = null;
-  }
+  mapObject.value?.remove();
+  mapObject.value = null;
 });
 </script>
 
 <template>
-  <div class="dashboard" :class="themeMode">
-    <main class="map-view">
-      <!-- Floating Pill Tab Navigation inside Map View for Perfect Center Positioning -->
-      <nav class="floating-tabs-nav">
-        <!-- 1. Energy Sources -->
-        <button class="tab-pill-btn" :class="{ active: activeTab === 'sources' }" @click="emit('switchTab', 'sources')">
-          <span class="tab-label-full">⚡ Energy Sources</span>
-          <span class="tab-label-short">⚡ Sources</span>
-        </button>
-        <!-- 2. Energy Sources w/out Food -->
-        <button class="tab-pill-btn" :class="{ active: activeTab === 'sources-no-food' }" @click="emit('switchTab', 'sources-no-food')">
-          <span class="tab-label-full">⚡ Energy Sources w/out Food</span>
-          <span class="tab-label-short">⚡ Sources (No Food)</span>
-        </button>
-        <!-- 3. Energy Uses -->
-        <button class="tab-pill-btn" :class="{ active: activeTab === 'uses' }" @click="emit('switchTab', 'uses')">
-          <span class="tab-label-full">🏭 Energy Uses</span>
-          <span class="tab-label-short">🏭 Uses</span>
-        </button>
+  <main class="trade-map">
+    <h1 class="hidden">California's Trade in Energy Sources and Uses</h1>
+
+    <!-- Patterns for the map and the legend -->
+    <svg class="patterns" width="0" height="0" aria-hidden="true">
+      <defs>
+        <pattern id="pattern-stripes" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+          <rect width="9" height="9" fill="rgba(234, 88, 12, 0.16)" />
+          <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
+        </pattern>
+        <pattern id="pattern-dots" width="9" height="9" patternUnits="userSpaceOnUse">
+          <rect width="9" height="9" fill="rgba(5, 150, 105, 0.16)" />
+          <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
+        </pattern>
+        <pattern id="pattern-both" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+          <rect width="9" height="9" fill="rgba(234, 88, 12, 0.07)" />
+          <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
+          <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
+        </pattern>
+      </defs>
+    </svg>
+
+    <div class="stage">
+      <div ref="mapContainer" class="map-element"></div>
+
+      <nav class="tabs" aria-label="Datasets">
+        <button
+          v-for="dataset in datasets"
+          :key="dataset.id"
+          type="button"
+          :aria-pressed="dataset === active"
+          @click="$emit('select', dataset)"
+        >{{ dataset.title }}</button>
       </nav>
 
-      <!-- Bottom Dock: Legend in bottom-left corner + 3 blocks from left panel next to it -->
-      <div class="bottom-dock-container">
-        <!-- 0. Trade Legend Block (Moved to bottom left corner) -->
-        <TradeLegendCard
-          :title="title"
-          :theme-mode="themeMode"
-          :is-collapsed="isLegendCollapsed"
-          @toggle="toggleCard('legend')"
-        />
+      <button v-if="!isPartnersOpen" class="partners-button" type="button" @click="isPartnersOpen = true">
+        Partners <b>{{ combinedPartners.length }}</b>
+      </button>
+      <PartnersPanel
+        v-else
+        :partners="combinedPartners"
+        :year="activeYear"
+        :imports-count="activeImports.size"
+        :exports-count="activeExports.size"
+        @focus="focusOnPartner"
+        @close="isPartnersOpen = false"
+      />
 
-        <!-- 1. Interactive Timeline Block -->
-        <TimelineCard
-          :active-year="activeYear"
-          :available-years="availableYears"
-          :selected-year-index="selectedYearIndex"
-          :is-playing="isPlaying"
-          :is-capturing="isCapturing"
-          :is-collapsed="isTimelineCollapsed"
-          @update:selected-year-index="(val) => selectedYearIndex = val"
-          @toggle-play="togglePlay"
-          @stop-play="stopPlay"
-          @reset="resetViewAndTimeline"
-          @capture-screenshot="captureScreenshot"
-          @toggle="toggleCard('timeline')"
-        />
+      <p v-if="loadError || isLoading" class="notice" role="status">{{ loadError || 'Loading trade data…' }}</p>
+      <p v-else-if="allTradesData?.isSavedCopy" class="notice" role="status">
+        The latest data could not be reached. This is a copy saved in August 2026.
+      </p>
+      <MapLegend />
+    </div>
 
-        <!-- 2. Trading Partners Block -->
-        <TradingPartnersCard
-          :partners="combinedPartners"
-          :is-loading="isLoading"
-          :is-collapsed="isPartnersCollapsed"
-          :get-coordinates="getPartnerCoords"
-          @focus="focusOnLocation"
-          @toggle="toggleCard('partners')"
-        />
-
-        <!-- 3. Connections Analytics Block -->
-        <AnalyticsCard
-          :total-partners="combinedPartners.length"
-          :imports-count="activeImports.length"
-          :exports-count="activeExports.length"
-          :is-collapsed="isAnalyticsCollapsed"
-          @toggle="toggleCard('analytics')"
-        />
-      </div>
-
-      <div ref="mapContainer" class="map-element">
-        <!-- Hidden SVG pattern definitions inside map container for screenshot capture compatibility -->
-        <svg width="0" height="0" style="position: absolute; pointer-events: none; z-index: -1;">
-          <defs>
-            <!-- Dark Mode Diagonal Stripe Pattern (Import - Orange Lines) -->
-            <pattern id="colorblind-stripes" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(249, 115, 22, 0.20)" />
-              <line x1="0" y1="0" x2="0" y2="9" stroke="#f97316" stroke-width="1.6" />
-            </pattern>
-
-            <!-- Light Mode Diagonal Stripe Pattern (Import - Orange Lines) -->
-            <pattern id="colorblind-stripes-light" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(234, 88, 12, 0.16)" />
-              <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
-            </pattern>
-
-            <!-- Dark Mode Dot Pattern (Export - Green Dots) -->
-            <pattern id="colorblind-dots" width="9" height="9" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(16, 185, 129, 0.20)" />
-              <circle cx="4.5" cy="4.5" r="1.5" fill="#10b981" />
-            </pattern>
-
-            <!-- Light Mode Dot Pattern (Export - Green Dots) -->
-            <pattern id="colorblind-dots-light" width="9" height="9" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(5, 150, 105, 0.16)" />
-              <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
-            </pattern>
-
-            <!-- Dark Mode Both Pattern (Import + Export: Orange Lines + Green Dots) -->
-            <pattern id="colorblind-both" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(249, 115, 22, 0.08)" />
-              <line x1="0" y1="0" x2="0" y2="9" stroke="#f97316" stroke-width="1.6" />
-              <circle cx="4.5" cy="4.5" r="1.5" fill="#10b981" />
-            </pattern>
-
-            <!-- Light Mode Both Pattern (Import + Export: Orange Lines + Green Dots) -->
-            <pattern id="colorblind-both-light" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-              <rect width="9" height="9" fill="rgba(234, 88, 12, 0.07)" />
-              <line x1="0" y1="0" x2="0" y2="9" stroke="#ea580c" stroke-width="1.6" />
-              <circle cx="4.5" cy="4.5" r="1.5" fill="#059669" />
-            </pattern>
-          </defs>
-        </svg>
-      </div>
-    </main>
-  </div>
+    <TimelineBar
+      :years="availableYears"
+      :year-index="selectedYearIndex"
+      :is-playing="isPlaying"
+      :is-capturing="isCapturing"
+      @update:year-index="selectYear"
+      @toggle-play="togglePlay"
+      @reset="resetViewAndTimeline"
+      @capture-screenshot="captureScreenshot"
+    />
+  </main>
 </template>
-
-<style>
-@import "./CaliforniaTrades.css";
-</style>

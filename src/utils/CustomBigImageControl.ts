@@ -468,7 +468,7 @@ export class CustomBigImageControl extends BigImageControl {
     const headerText = year ? `${category} (${year})` : category;
 
     ctx.save();
-    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+    ctx.font = 'bold 15px Manrope, system-ui, sans-serif';
     const textMetrics = ctx.measureText(headerText);
     const bannerW = Math.max(textMetrics.width + 40, 240);
     const bannerH = 34;
@@ -523,14 +523,14 @@ export class CustomBigImageControl extends BigImageControl {
 
     // Header Title
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 10.5px system-ui, -apple-system, sans-serif';
+    ctx.font = 'bold 10.5px Manrope, system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(category, boxX + 10, boxY + 10);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = '8.5px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Trade Pattern Legend', boxX + 10, boxY + 24);
+    ctx.font = '8.5px Manrope, system-ui, sans-serif';
+    ctx.fillText('Trade partners', boxX + 10, boxY + 24);
 
     const items = [
       {
@@ -545,12 +545,12 @@ export class CustomBigImageControl extends BigImageControl {
       },
       {
         type: 'both',
-        label: 'Both (Imports & Exports)',
+        label: 'Both',
         stroke: '#059669'
       },
       {
         type: 'cali',
-        label: 'California (Trade Hub)',
+        label: 'California',
         fill: '#ca8a04',
         stroke: '#854d0e'
       }
@@ -591,7 +591,7 @@ export class CustomBigImageControl extends BigImageControl {
       ctx.restore();
 
       ctx.fillStyle = '#1e293b';
-      ctx.font = 'bold 9.5px system-ui, -apple-system, sans-serif';
+      ctx.font = 'bold 9.5px Manrope, system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(item.label, swX + swSize + 6, swY + swSize / 2);
