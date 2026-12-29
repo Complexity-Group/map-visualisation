@@ -10,6 +10,8 @@ The map has two datasets, each in a Google Sheet with the sheets "Imports" and "
 
 Changes in the sheets appear on the map when the page is reloaded. If a sheet cannot be reached, the page shows the copy in `public/data`, saved in August 2026, and says so.
 
+The "About the data" panel (`src/components/AboutPanel.vue`) describes the data and lists the sources.
+
 `src/constants/places.ts` says which present-day countries are drawn for former states, colonies, and other spellings. A partner without an area on the map is marked in the list of partners.
 
 ## Build and use

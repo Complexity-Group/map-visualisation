@@ -17,7 +17,7 @@ const role = (p: TradePartner) => (p.isImport && p.isExport ? 'Both' : p.isImpor
 </script>
 
 <template>
-  <section class="partners" aria-label="Trade partners">
+  <section class="panel partners" aria-label="Trade partners">
     <header>
       <h2>Trade partners, {{ year }}</h2>
       <p>Imports from {{ importsCount }}, exports to {{ exportsCount }}</p>

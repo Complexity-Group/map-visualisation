@@ -20,6 +20,7 @@ import { resolveAreas } from '../utils/geoResolver';
 import { loadTrades, loadAndProcessGeoData } from '../services/dataService';
 import { CustomBigImageControl, revokeActiveBlobUrl } from '../utils/CustomBigImageControl';
 
+import AboutPanel from './AboutPanel.vue';
 import MapLegend from './MapLegend.vue';
 import PartnersPanel from './PartnersPanel.vue';
 import TimelineBar from './TimelineBar.vue';
@@ -77,7 +78,7 @@ const combinedPartners = computed<TradePartner[]>(() => {
     .sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const isPartnersOpen = ref(false);
+const openPanel = ref<'partners' | 'about' | null>(null);
 const isCapturing = ref(false);
 const bigImageControlInstance = shallowRef<CustomBigImageControl | null>(null);
 
@@ -328,18 +329,22 @@ onBeforeUnmount(() => {
         >{{ dataset.title }}</button>
       </nav>
 
-      <button v-if="!isPartnersOpen" class="partners-button" type="button" @click="isPartnersOpen = true">
-        Partners <b>{{ combinedPartners.length }}</b>
-      </button>
+      <div v-if="!openPanel" class="panel-buttons">
+        <button class="partners-button" type="button" @click="openPanel = 'partners'">
+          Partners <b>{{ combinedPartners.length }}</b>
+        </button>
+        <button class="about-button" type="button" @click="openPanel = 'about'">About the data</button>
+      </div>
       <PartnersPanel
-        v-else
+        v-if="openPanel === 'partners'"
         :partners="combinedPartners"
         :year="activeYear"
         :imports-count="activeImports.size"
         :exports-count="activeExports.size"
         @focus="focusOnPartner"
-        @close="isPartnersOpen = false"
+        @close="openPanel = null"
       />
+      <AboutPanel v-if="openPanel === 'about'" @close="openPanel = null" />
 
       <p v-if="loadError || isLoading" class="notice" role="status">{{ loadError || 'Loading trade data…' }}</p>
       <p v-else-if="allTradesData?.isSavedCopy" class="notice" role="status">
