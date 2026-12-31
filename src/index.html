@@ -9,10 +9,58 @@
     <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg">
     <meta name="description" content="Map of California's trade partners in energy sources and uses, from the Spanish missions to the present.">
     <meta name="robots" content="noindex">
+<script>if(self!==top)document.documentElement.classList.add("embed")</script>
+<style>.embed .leaflet-container.leaflet-container{touch-action:pan-x pan-y}.map-hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2000;background:#22211d;color:#ebe8e1;font:600 14px/1.4 sans-serif;padding:10px 16px;text-align:center;pointer-events:none;opacity:0;transition:opacity .25s}.map-hint.on{opacity:.92}</style>
+<script>
+/* Inside another page, a plain scroll or a one-finger swipe moves the page, not the map */
+if(self!==top){(function(){var hint,timer
+function onMap(e){return e.target.closest&&e.target.closest(".leaflet-container")}
+function say(text){if(!hint){hint=document.createElement("div");hint.className="map-hint";hint.setAttribute("role","status");document.body.appendChild(hint)}hint.textContent=text;hint.classList.add("on");clearTimeout(timer);timer=setTimeout(function(){hint.classList.remove("on")},1400)}
+addEventListener("wheel",function(e){if(!onMap(e)||e.ctrlKey||e.metaKey)return;e.stopPropagation();say("Hold "+(/Mac/.test(navigator.platform)?"\u2318":"Ctrl")+" and scroll to zoom the map")},{capture:true,passive:true})
+function oneFinger(e){if(onMap(e)&&!e.target.closest(".leaflet-control")&&(e.touches?e.touches.length===1:e.pointerType==="touch"&&e.isPrimary))e.stopPropagation()}
+addEventListener("touchstart",oneFinger,{capture:true,passive:true});addEventListener("pointerdown",oneFinger,{capture:true,passive:true})
+var startX,startY
+addEventListener("touchstart",function(e){if(e.touches.length===1){startX=e.touches[0].clientX;startY=e.touches[0].clientY}},{capture:true,passive:true})
+addEventListener("touchmove",function(e){if(onMap(e)&&e.touches.length===1&&Math.hypot(e.touches[0].clientX-startX,e.touches[0].clientY-startY)>20)say("Use two fingers to move the map")},{capture:true,passive:true})
+})()}
+</script>
 </head>
 
 <body>
     <div id="app"></div>
+<style>
+/* The footer of the Complexity Group home page */
+.cgf{--page:#ebe8e1;--ink:#22211d;--ink2:#565249;--rule:#5c5950;--new:#006b45;--sans:Manrope,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--serif:Newsreader,Georgia,"Times New Roman",serif;margin-top:64px;background:#e3dfd4;color:var(--ink);font:400 1rem/1.5 var(--serif);text-align:left;overflow:clip}
+.cgf *{box-sizing:border-box;font-family:inherit}
+.cgf a{color:inherit;text-decoration:none}.cgf a:hover{color:var(--new)}.cgf a:focus-visible{outline:3px solid var(--new);outline-offset:3px}
+.cgf-box{--edge:max(20px,(100vw - 1216px)/2);margin:0 var(--edge);position:relative;border:1px solid var(--rule)}
+.cgf-box::before,.cgf-box::after{content:"";position:absolute;left:calc(-1*var(--edge));right:calc(-1*var(--edge));height:1px;top:-1px;background:linear-gradient(90deg,transparent,var(--rule) var(--edge),var(--rule) calc(100% - var(--edge)),transparent)}
+.cgf-box::after{top:auto;bottom:-1px}
+.cgf-logo{padding:64px 30px 74px}.cgf .cgf-logo a{display:inline-flex;align-items:center;gap:16px;font:500 2.2rem/1.02 var(--serif);letter-spacing:-.015em;color:var(--ink)}.cgf-logo img{display:block;width:82px;height:82px;margin:0}
+.cgf-cols{display:grid;grid-template-columns:2fr 1fr 1fr;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}.cgf-cols>*{margin:0;padding:26px 30px 34px}.cgf-cols>*+*{border-left:1px solid var(--rule)}
+.cgf-cols>p{max-width:none;font-size:1.1rem;line-height:1.5;color:var(--ink2)}
+.cgf .cgf-cols h2{margin:0 0 10px;padding:0;font:500 .7rem/1.4 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--ink2)}
+.cgf-cols ul{list-style:none;margin:0;padding:0}.cgf-cols li{margin:0}.cgf .cgf-cols li a{display:inline-block;padding:4px 0;font:400 1.1rem/1.35 var(--serif);color:var(--ink);overflow-wrap:anywhere}.cgf .cgf-cols li a:hover{color:var(--new);text-decoration:underline;text-underline-offset:4px}
+.cgf-cols address{margin-top:12px;font-style:normal;font-size:1.02rem;line-height:1.45;color:var(--ink2)}
+.cgf-end{display:flex;justify-content:space-between;gap:16px;padding:14px 30px;font:400 .8rem/1.4 var(--sans);color:var(--ink2)}.cgf-end a{white-space:nowrap}.cgf-end svg{width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:1.3}
+.cgf-ein{white-space:nowrap}.cgf .cgf-end a.cgf-ein{margin-left:12px;text-decoration:underline;text-underline-offset:3px}
+@media(min-width:1001px){.cgf-box{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) minmax(256px,1fr);grid-template-rows:auto 1fr auto}.cgf-logo{grid-area:1/1;padding:34px 30px 0}.cgf-cols{display:contents}.cgf-cols>p{grid-area:2/1;padding:20px 30px 36px}.cgf-cols>div{grid-row:1/3;border-left:1px solid var(--rule)}.cgf-end{grid-area:3/1/4/-1;border-top:1px solid var(--rule)}}
+@media(max-width:1000px){.cgf-logo{padding-block:30px 0}.cgf-cols{grid-template-columns:1fr 1fr;border-top:0}.cgf-cols>p{grid-column:1/3;border-bottom:1px solid var(--rule);padding-block:18px 30px}.cgf-cols>p+*{border-left:0}}
+@media(max-width:700px){.cgf-box{--edge:12px}.cgf-logo{padding:30px 14px 0}.cgf-cols>*{padding-inline:14px}.cgf-end{padding-inline:14px}}
+@media(max-width:460px){.cgf-cols{grid-template-columns:minmax(0,1fr)}.cgf-cols>p{grid-column:1}.cgf-cols>*+*{border-left:0}.cgf-cols>div+div{border-top:1px solid var(--rule)}}
+@media print{.cgf{display:none}}
+.cgf{margin-top:0}
+html,body{height:auto}#app{height:100vh;height:100dvh}
+.embed .cgf{display:none}html.embed,.embed body{height:100%;overflow:hidden}
+</style>
+<footer class="cgf">
+<div class="cgf-box"><div class="cgf-logo"><a href="/"><img src="/logo.svg" width="82" height="82" alt=""><span>Complexity<br>Group</span></a></div>
+<div class="cgf-cols"><p>Complexity Group accelerates social and environmental sustainability through research, implementation, and education.</p>
+<div><h2>Explore</h2><ul><li><a href="/#about">About</a></li><li><a href="/#approach">Approach</a></li><li><a href="/#projects">Projects</a></li></ul></div>
+<div><h2>Contact</h2><ul><li><a href="mailto:info@complexitygroup.org">info@complexitygroup.org</a></li><li><a href="https://calendar.app.google/174FQKkpezqAiNYN7">Schedule a conversation</a></li><li><a href="/newsletter/">Newsletter</a></li><li><a href="https://www.linkedin.com/company/complexity-group-np/">LinkedIn</a></li></ul><address>201 Cuesta Drive<br>Los Altos, CA 94022</address></div></div>
+<div class="cgf-end"><span>© 2024–<span class="cgf-year">2026</span> Complexity Group. <span class="cgf-ein">EIN 41-3439836</span> <a class="cgf-ein" href="/privacy/">Privacy</a></span><a href="#top">Back to top <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 11V1M2 5L6 1L10 5"/></svg></a></div></div>
+</footer>
+<script>document.querySelector(".cgf-year").textContent=Math.max(2026,new Date().getFullYear())</script>
 </body>
 
 </html>
