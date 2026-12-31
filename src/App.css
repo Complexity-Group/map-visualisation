@@ -45,7 +45,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 
 .tabs { position: absolute; top: 12px; left: 12px; display: flex; }
 .tabs button + button { border-left: 0; }
-.tabs button[aria-pressed='true'] { background: var(--ink); color: var(--page); }
+.tabs button[aria-pressed='true'] { background: #e3dfd4;
+  color: var(--ink); }
 
 .description { position: absolute; top: 60px; left: 12px; width: max-content; max-width: min(380px, calc(100% - 160px)); margin: 0; padding: 7px 12px; background: rgba(235, 232, 225, .94); border: 1px solid var(--rule); font-size: .8rem; line-height: 1.4; }
 .panel-buttons { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
