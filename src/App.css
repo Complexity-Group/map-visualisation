@@ -73,7 +73,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .about ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .about li { padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: .94rem; line-height: 1.4; overflow-wrap: break-word; }
 
-.legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 9px 14px; list-style: none; background: rgba(235, 232, 225, .94); border: 1px solid var(--rule); font-size: .8rem; font-weight: 500; pointer-events: none; }
+.legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; max-width: calc(100% - 24px); margin: 0; padding: 9px 14px; list-style: none; background: rgba(235, 232, 225, .94); border: 1px solid var(--rule); font-size: .8rem; font-weight: 500; pointer-events: none; }
 .legend li { display: flex; align-items: center; gap: 8px; }
 .legend svg { background: #fff; }
 
@@ -124,7 +124,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
   .leaflet-top.leaflet-left { top: 128px; }
   .legend { bottom: 26px; gap: 6px 12px; padding: 7px 10px; font-size: .74rem; }
   .tabs button, .panel-buttons button { padding: 0 11px; }
+  /* Two rows, so the years do not run into each other */
+  .moments { height: 40px; }
+  .moments button:nth-child(even) { top: 16px; }
   .notice { bottom: 70px; }
+}
+
+@media (max-width: 400px) {
+  .tabs button, .panel-buttons button { padding: 0 8px; font-size: .74rem; }
 }
 
 /* The image is saved with the "Save image" button, so the plugin's own button is hidden */
